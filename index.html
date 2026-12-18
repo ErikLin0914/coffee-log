@@ -519,6 +519,7 @@ p.grind.tapv::after,.dl.tapv>div::after,.tags.tapv:not(:empty)::after,.note.tapv
 .nw{white-space:nowrap}
 #sd-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#sd-acts button{flex:1 1 140px;min-height:48px}
 .beanacts{display:flex;gap:8px;flex-wrap:wrap}.beanacts button{flex:1 1 0;min-height:44px}
+.aftd{display:block;min-height:1.2em;margin:-2px 0 6px}.aftd.bad{color:#b4532a;font-weight:600}
 </style>
 </head>
 <body>
@@ -857,7 +858,7 @@ p.grind.tapv::after,.dl.tapv>div::after,.tags.tapv:not(:empty)::after,.note.tapv
       <p class="hint">匯入會跟這支手機上已有的紀錄合併：同一筆紀錄用檔案裡的版本，其他都保留。匯入前會先告訴你檔案裡有幾筆。</p>
       <p class="sub" id="im-result" role="status"></p>
       <div class="acts"><button type="button" class="ghost danger" id="del-all">刪除全部資料</button></div>
-      <p class="hint">離線版 2026-12-18d</p>
+      <p class="hint">離線版 2026-12-18e</p>
     </div>
   </section>
 
@@ -987,7 +988,7 @@ p.grind.tapv::after,.dl.tapv>div::after,.tags.tapv:not(:empty)::after,.note.tapv
   <form id="steps-form" method="dialog">
     <div class="sheet">
       <h3 id="steps-dlg-t">自己調整注水分段</h3>
-      <p class="hint">每段填開始時間和這段要倒的水量。之後改粉量或水量，每段水量會照比例跟著變。</p>
+      <p class="hint">每段填開始時間和這段要倒的水量。改某段水量，後面的開始時間和完成時間會照比例跟著挪；你自己填過的時間不會動。總水量會等於各段加起來。</p>
       <div class="colhead g3h"><span>開始</span><span>名稱</span><span>這段 g</span></div>
       <div id="srows"></div>
       <div class="tools"><button type="button" id="s-add">＋ 加一段</button></div>

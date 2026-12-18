@@ -1854,14 +1854,23 @@ document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click"
 }));
 // 直接輸入數字：粉量、水量、粉水比、水溫
 // 粉量和水量各自調整，粉水比跟著算出來；改粉水比時粉量不動、水量照比例算
-function ratioOk(r) { const c = clamp(r, 5, 30); if (c !== r) toast(`粉水比只能在 1:5 到 1:30 之間，先調到 1:${fmtR(r2(c))}`); return c; }
+let pvQuiet = false; // 打字預覽時不跳提醒，真的改的時候才跳
+function ratioOk(r) { const c = clamp(r, 5, 30); if (c !== r && !pvQuiet) toast(`粉水比只能在 1:5 到 1:30 之間，先調到 1:${fmtR(r2(c))}`); return c; }
 function setDose(v, step) { const w = R.water; cur.dose = clamp(step ? halfs(v) : Math.round(v * 10) / 10, 5, 60); cur.ratio = ratioOk(w / cur.dose); }
 function setRatio(v) { cur.ratio = clamp(Math.round(v * 10) / 10, 5, 30); }
 function setWater(v) { const w = clamp(Math.round(v), 50, 1000); cur.ratio = ratioOk(w / cur.dose); }
 function setTemp(v) { const t = clamp(Math.round(v), 80, 99); cur.tempOv = t === baseTemp(cur) ? null : t; cur.tempLock = cur.tempOv != null; }
 function setTotal(v) { const t = clamp(Math.round(v), 60, 480), a = recipe({ ...cur, totalOv: null, timeAdj: 0 }).total; cur.timeAdj = 0; cur.totalOv = t === a ? null : t; }
+// 打字時先看結果：其他格子、分段和時間先照新數字顯示；按完成或離開這格才真的改
+const PV = { "#dose-v": [5, 60], "#water-v": [50, 1000], "#temp-v": [80, 99], "#time-v": [60, 480] };
+function pvMain(id, fn, raw) {
+  const v = id === "#time-v" ? parseSecs(raw) : numIn(raw), keep = cur, [lo, hi] = PV[id];
+  if (isFinite(v) && v >= lo && v <= hi) { cur = { ...cur }; pvQuiet = true; try { fn(v); renderRecipe(); } finally { pvQuiet = false; cur = keep; R = recipe(cur); } }
+  else renderRecipe();
+}
 [["#dose-v", v => setDose(v)], ["#water-v", setWater], ["#temp-v", setTemp], ["#time-v", setTotal]].forEach(([id, fn]) => {
   const el = $(id);
+  el.addEventListener("input", () => pvMain(id, fn, el.value));
   el.addEventListener("focus", () => el.select?.());
   el.addEventListener("keydown", e => { if (e.key === "Enter") el.blur(); });
   el.addEventListener("change", () => { const v = id === "#time-v" ? parseSecs(el.value) : numIn(el.value); if (isFinite(v) && v > 0) fn(v); el.blur(); renderRecipe(); rememberLast(); });
@@ -1969,9 +1978,20 @@ function renderAft() {
     <div class="aftrow"><label>總共花了多久（秤上的計時）<input type="text" inputmode="decimal" id="aft-total" value="${esc(aft.total)}" placeholder="例如 2:30"></label>
       <div><div class="sub">注水段數</div><div class="pmn"><button type="button" data-aftn="-1" aria-label="少一段">−</button><b class="num" id="aft-n">${aft.n}</b><button type="button" data-aftn="1" aria-label="多一段">＋</button></div></div></div>
     <div id="aft-segs">${[...Array(aft.n)].map((_, i) => `<div class="aseg" data-aseg="${i}"><b>${esc(segName(i + 1, i === 0 && bloom ? "bloom" : "pour"))}</b>
-      <label>注完第 ${i + 1} 段時，秤顯示幾 g？<input type="number" inputmode="numeric" data-acum="${i}" value="${esc(aft.cum[i] ?? "")}" placeholder="${esc(P[i]?.cum ? "目標 " + P[i].cum : "沒看可空白")}"></label>
+      <label>注完第 ${i + 1} 段時，秤顯示幾 g？<input type="number" inputmode="numeric" data-acum="${i}" value="${esc(aft.cum[i] ?? "")}" placeholder="${esc(P[i]?.cum ? "目標 " + P[i].cum : "沒看可空白")}"></label><span class="sub aftd" data-ad="${i}"></span>
       <label>這段倒完是幾分幾秒？（選填）<input type="text" inputmode="decimal" data-at="${i}" value="${esc(aft.t[i] ?? "")}" placeholder="${esc(ls[i]?.end != null ? "上次 " + mmss(ls[i].end) : "例如 0:45")}"></label></div>`).join("")}</div>
-    <p class="hint">沒看到的可以空白，會存成「沒記」，不會變成 0 g。每段時間不填也可以。</p></div>`;
+    <p class="hint" id="aft-live"></p><p class="hint">沒看到的可以空白，會存成「沒記」，不會變成 0 g。每段時間不填也可以。</p></div>`;
+  aftLive();
+}
+// 補紀錄：一邊填，一邊算出每段倒了幾 g；最後一段跟準備時不同，當下就說會照秤上的存
+function aftLive() {
+  if (!aft) return; let prev = 0, last = 0;
+  for (let i = 0; i < aft.n; i++) {
+    const c = Math.round(+String(aft.cum[i] ?? "").trim()), el = $(`#aft-box [data-ad="${i}"]`); if (!el) continue;
+    if (c > 0) { const good = c > prev; el.textContent = good ? `這段倒了 ${c - prev} g` : `要比上一段的 ${prev} g 多`; el.classList.toggle("bad", !good); if (good) prev = c; last = c; }
+    else { el.textContent = ""; el.classList.remove("bad"); }
+  }
+  const s = $("#aft-live"); if (s) s.textContent = last && last !== R.water ? `秤上最後是 ${last} g，這杯的總水量會照 ${last} g 存（準備時寫的是 ${R.water} g）。` : "";
 }
 function aftLog() {
   const P = pourPlan(), bloom = /悶蒸/.test(P[0]?.name || ""), out = [];
@@ -2003,9 +2023,14 @@ $("#aft-box").addEventListener("click", e => {
 });
 $("#aft-box").addEventListener("input", e => {
   const el = e.target; if (!aft) return;
-  if (el.id === "aft-total") { aft.total = el.value; aft.totalLast = false; rec.secs = el.value.trim() ? el.value : ""; secsTouched = !!el.value.trim(); renderRecSum(); return; }
-  if (el.dataset.acum != null) { aft.cum[+el.dataset.acum] = el.value; aft.touched = true; }
-  if (el.dataset.at != null) { aft.t[+el.dataset.at] = el.value; }
+  if (el.id === "aft-total") { aft.total = el.value; aft.totalLast = false; aft.totEd = !!el.value.trim(); rec.secs = el.value.trim() ? el.value : ""; secsTouched = !!el.value.trim(); renderRecSum(); return; }
+  if (el.dataset.acum != null) { aft.cum[+el.dataset.acum] = el.value; aft.touched = true; aftLive(); renderRecSum(); }
+  if (el.dataset.at != null) {
+    aft.t[+el.dataset.at] = el.value;
+    // 總時間不是自己填的：最後一段倒完比總時間晚，總時間自動改成倒完再 20 秒
+    const end = Math.max(0, ...Array.from(aft.t, x => parseSecs(String(x ?? "").trim()) || 0)), tot = parseSecs(aft.total);
+    if (!aft.totEd && end && (!tot || end >= tot)) { aft.total = mmss(end + 20); rec.secs = aft.total; secsTouched = true; const ti = $("#aft-total"); if (ti) ti.value = aft.total; renderRecSum(); }
+  }
 });
 // 照一杯的優先調整清單套用：全部，或只改第一項（實驗）
 function applyPlan(r, one) {
@@ -2263,7 +2288,7 @@ function renderRecSum() {
   const el = $("#rec-sum"); if (!el) return;
   const b = beanOf(cur.bean), ts = parseSecs(rec.secs);
   const sg = aftOn() ? (aft.cum || []).filter(v => +v > 0).map(v => +v + " g") : timed() ? segsOf(blog).segs.filter(s => s.cum != null).map(s => s.cum + " g") : [];
-  el.textContent = [b ? bShort(b) : "未選豆子", fmtR(cur.dose) + " g 粉", R.water + " g 水", "粉水比 1:" + fmtR(cur.ratio), R.temp + "°C", rec.grindSet || cur.grindSet ? "刻度 " + (rec.grindSet || cur.grindSet) : "", gearText({ ...cur, grinder: rec.grinder || cur.grinder }), sg.length ? "各段 " + sg.join("→") : "", ts ? "總時間 " + mmss(ts) : ""].filter(Boolean).join(" · ");
+  el.textContent = [b ? bShort(b) : "未選豆子", fmtR(cur.dose) + " g 粉", R.water + " g 水", "粉水比 1:" + fmtR(cur.ratio), R.temp + "°C", rec.grindSet || cur.grindSet ? "刻度 " + (rec.grindSet || cur.grindSet) : "", gearText({ ...cur, grinder: rec.grinder || cur.grinder }), sg.length ? "各段 " + sg.join("→") : "", ts ? "總時間 " + mmss(ts) : "", b && !justSaved && bLeft(b) != null ? (bLeft(b) >= cur.dose ? `存了以後這包剩 ${fmtR(Math.round((+b.left - cur.dose) * 10) / 10)} g` : `這包只剩 ${bLeft(b)} g，存了會變 0 g`) : ""].filter(Boolean).join(" · ");
 }
 // 記錄這杯時也能改器材：沖完才發現選錯，或用「不計時記錄」直接記
 function renderRecGear() {
@@ -2805,26 +2830,60 @@ function srowsHTML() {
   return srows.map((x, i) => `<div class="srow"><div class="g3"><input type="text" inputmode="decimal" data-si="${i}" data-sf="t" value="${mmss(x.t)}" aria-label="開始時間"><input type="text" data-si="${i}" data-sf="name" value="${esc(x.name)}" aria-label="名稱"><input type="number" inputmode="numeric" data-si="${i}" data-sf="pour" value="${x.pour}" aria-label="這段水量"></div>` +
     `<input type="text" data-si="${i}" data-sf="how" value="${esc(x.how)}" placeholder="例如：中心注水（選填）" aria-label="說明">${i ? `<button type="button" class="ghost rm" data-srm="${i}">刪掉這段</button>` : ""}</div>`).join("");
 }
-function sSum() { const tot = srows.reduce((a, x) => a + (+x.pour || 0), 0); $("#s-sum").textContent = `各段合計 ${tot} g，這杯總水量 ${R.water} g${tot !== R.water ? "。套用時每段會照比例調整，加起來剛好 " + R.water + " g" : ""}。每列依序是：開始時間、名稱、這段水量 g。`; }
+// 總水量＝各段加起來（粉量不變，粉水比跟著變）；完成時間＝最後一段開始＋原本最後一段到完成的時間，自己改過就不動
+let sGap = 30, sTotEd = false;
+const sPourSum = () => srows.reduce((a, x) => a + (+x.pour || 0), 0);
+const sLastT = () => srows.reduce((m, x) => Math.max(m, +x.t || 0), 0);
+function sAutoTotal() { if (!sTotEd) $("#s-total").value = mmss(sLastT() + sGap); }
+function sSum() {
+  const tot = sPourSum();
+  $("#s-sum").textContent = tot ? `各段加起來 ${tot} g，套用後這杯總水量就是 ${tot} g（粉 ${fmtR(cur.dose)} g 不變，粉水比變成 1:${fmtR(r2(tot / cur.dose))}）。每列依序是：開始時間、名稱、這段水量 g。` : "每段都還沒填水量。";
+}
 function openSteps() {
   srows = R.steps.filter(x => !x.end).map(x => ({ t: x.t, name: x.name, pour: x.pour, how: x.how }));
+  sTotEd = false; sBase = null; sGap = Math.max(15, R.total - sLastT());
   $("#srows").innerHTML = srowsHTML(); $("#s-total").value = mmss(R.total); sSum(); $("#steps-dlg").showModal();
+}
+$("#s-total").addEventListener("input", () => { sTotEd = true; });
+// 改某段水量：這段到下一段的時間照水量比例變長或變短，後面每段和完成時間一起挪。
+// 自己填過的開始時間不動（挪到那一段前面就停），每段之間至少留 5 秒；這段原本是 0 g 就不挪（沒有比例可以算）。
+// 算的時候都從「開始改這一格之前」的時間算起，所以一個字一個字打不會越挪越多。
+let sBase = null;
+$("#srows").addEventListener("focusin", () => { sBase = null; });
+function sShift(i) {
+  const b = sBase; if (!b || b.i !== i || srows.length !== b.ts.length) return;
+  const n = srows.length, last = i === n - 1, span = last ? b.gap : b.ts[i + 1] - b.ts[i];
+  if (!(span > 0) || !(b.pour > 0)) return;
+  const d = Math.round(Math.max(span * ((+srows[i].pour || 0) / b.pour - 1), 5 - span));
+  if (last) { sGap = b.gap + d; sAutoTotal(); return; }
+  let stop = n; for (let j = i + 1; j < n; j++) if (srows[j].tEd) { stop = j; break; }
+  for (let j = i + 1; j < stop; j++) {
+    let t = b.ts[j] + d;
+    if (stop < n) t = Math.min(t, srows[stop].t - 5 * (stop - j));
+    t = Math.max(t, srows[j - 1].t + 5);
+    srows[j].t = t; const el = $(`#srows [data-si="${j}"][data-sf="t"]`); if (el) el.value = mmss(t);
+  }
+  sGap = b.gap; sAutoTotal();
 }
 $("#srows").addEventListener("input", e => {
   const el = e.target.closest("[data-si]"); if (!el) return; const x = srows[+el.dataset.si]; if (!x) return;
-  const f = el.dataset.sf; if (f === "t") x.t = parseSecs(el.value); else if (f === "pour") x.pour = Math.max(0, Math.round(+el.value || 0)); else x[f] = el.value.slice(0, 40);
-  if (f === "pour") sSum();
+  const f = el.dataset.sf, si = +el.dataset.si;
+  if (f === "pour" && (!sBase || sBase.i !== si)) sBase = { i: si, pour: +x.pour || 0, ts: srows.map(y => +y.t || 0), gap: sGap };
+  if (f === "t") x.t = parseSecs(el.value); else if (f === "pour") x.pour = Math.max(0, Math.round(+el.value || 0)); else x[f] = el.value.slice(0, 40);
+  if (f === "pour") { sShift(si); sSum(); } if (f === "t") { x.tEd = true; sAutoTotal(); }
 });
-$("#srows").addEventListener("click", e => { const b = e.target.closest("[data-srm]"); if (!b) return; srows.splice(+b.dataset.srm, 1); $("#srows").innerHTML = srowsHTML(); sSum(); });
-$("#s-add").addEventListener("click", () => { const last = srows[srows.length - 1]; srows.push({ t: (last ? last.t : 0) + 30, name: "第 " + srows.length + " 段", pour: 0, how: "" }); $("#srows").innerHTML = srowsHTML(); sSum(); });
+$("#srows").addEventListener("click", e => { const b = e.target.closest("[data-srm]"); if (!b) return; sBase = null; srows.splice(+b.dataset.srm, 1); $("#srows").innerHTML = srowsHTML(); sSum(); sAutoTotal(); });
+$("#s-add").addEventListener("click", () => { sBase = null; const last = srows[srows.length - 1]; srows.push({ t: (last ? last.t : 0) + 30, name: "第 " + srows.length + " 段", pour: 0, how: "" }); $("#srows").innerHTML = srowsHTML(); sSum(); sAutoTotal(); });
 $("#s-cancel").addEventListener("click", () => $("#steps-dlg").close());
 $("#steps-form").addEventListener("submit", e => {
   e.preventDefault();
   const rows = srows.filter(x => x.name || x.pour).map(x => ({ t: Math.max(0, x.t | 0), name: String(x.name || "").trim().slice(0, 20), pour: x.pour | 0, how: String(x.how || "").trim().slice(0, 40) })).sort((a, b) => a.t - b.t);
   if (!rows.length) return toast("至少要有一段");
   rows[0].t = 0;
-  const tot = parseSecs($("#s-total").value) || rows[rows.length - 1].t + 30;
-  cur.custom = { water: R.water, total: clamp(Math.max(tot, rows[rows.length - 1].t + 15), 30, 900), steps: rows, name: cur.custom?.name || "" };
+  const sum = rows.reduce((a, x) => a + x.pour, 0); if (!sum) return toast("至少要有一段有水量");
+  setWater(sum); // 總水量跟著各段加起來，粉量不變；每段就不會再被照比例縮放
+  const tot = parseSecs($("#s-total").value) || rows[rows.length - 1].t + sGap;
+  cur.custom = { water: Math.round(cur.dose * cur.ratio), total: clamp(Math.max(tot, rows[rows.length - 1].t + 15), 30, 900), steps: rows, name: cur.custom?.name || "" };
   cur.totalOv = null;
   $("#steps-dlg").close(); renderRecipe(); rememberLast(); toast("已套用你的分段");
 });
@@ -3748,16 +3807,23 @@ function eUseBean(id) {
 }
 // ---------- 事件 ----------
 // 粉量和出液各自調整，比例跟著算出來
-function eSetDose(v, step) { const y = eRecipe(esp).yieldT; esp.dose = clamp(step ? halfs(v) : Math.round(v * 10) / 10, 5, 30); const r = y / esp.dose; esp.ratio = clamp(r, 0.8, 5); if (r < 0.8 || r > 5) toast(`比例超出範圍，先調到 1:${fmt1(esp.ratio)}`); }
+function eSetDose(v, step) { const y = eRecipe(esp).yieldT; esp.dose = clamp(step ? halfs(v) : Math.round(v * 10) / 10, 5, 30); const r = y / esp.dose; esp.ratio = clamp(r, 0.8, 5); if ((r < 0.8 || r > 5) && !pvQuiet) toast(`比例超出範圍，先調到 1:${fmt1(esp.ratio)}`); }
 function eSetRatio(v) { esp.ratio = clamp(r1(v), 0.8, 5); }
 function eSetYield(v) {
   const y = clamp(Math.round(v * 10) / 10, 5, 150), r = y / esp.dose;
-  esp.ratio = clamp(r, 0.8, 5); if (r < 0.8 || r > 5) toast(`這個咖啡液重量的比例超出範圍，先調到 1:${fmt1(esp.ratio)}`);
+  esp.ratio = clamp(r, 0.8, 5); if ((r < 0.8 || r > 5) && !pvQuiet) toast(`這個咖啡液重量的比例超出範圍，先調到 1:${fmt1(esp.ratio)}`);
 }
 function eSetTemp(v) { const nt = clamp(Math.round(v), 85, 98); esp.tempOv = nt === eBaseTemp(eRoast()) ? null : nt; esp.tempLock = esp.tempOv != null; }
 function eSetTime(v) { const t = clamp(Math.round(v), 10, 90); esp.timeOv = t === eRecipe({ ...esp, timeOv: null }).auto ? null : t; }
+const EPV = { "#e-dose": [5, 30], "#e-yield-in": [5, 150], "#e-temp": [85, 98], "#e-time-v": [10, 90] };
+function pvEsp(id, fn, raw) {
+  const v = id === "#e-time-v" ? (/[:：分]/.test(raw) ? parseSecs(raw) : numIn(raw)) : numIn(raw), keep = esp, [lo, hi] = EPV[id];
+  if (isFinite(v) && v >= lo && v <= hi) { esp = { ...esp }; pvQuiet = true; try { fn(v); renderEMake(); } finally { pvQuiet = false; esp = keep; } }
+  else renderEMake();
+}
 [["#e-dose", v => eSetDose(v)], ["#e-yield-in", eSetYield], ["#e-temp", eSetTemp], ["#e-time-v", eSetTime]].forEach(([id, fn]) => {
   const el = $(id);
+  el.addEventListener("input", () => pvEsp(id, fn, el.value));
   el.addEventListener("focus", () => el.select?.());
   el.addEventListener("keydown", e => { if (e.key === "Enter") el.blur(); });
   el.addEventListener("change", () => { const v = id === "#e-time-v" ? (/[:：分]/.test(el.value) ? parseSecs(el.value) : numIn(el.value)) : numIn(el.value); if (isFinite(v) && v > 0) fn(v); el.blur(); saveEsp(); renderEMake(); });
