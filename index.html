@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>咖啡沖煮紀錄</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self' data: blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="咖啡紀錄">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
+<style>
+/* 設計方向：暖白紙感、深咖啡墨色、一個烘焙銅色強調；夜間自動換成深色。大數字用細字，留白多、線條細。 */
+:root{color-scheme:light dark;
+  --bg:#f6f3ee;--card:#fffdf9;--card2:#efeae3;--line:#e3ddd3;--ink:#1c1917;--soft:#57504a;--mute:#6f675e;
+  --accent:#8f522c;--accent-soft:#f3e7dc;--ai:#46607a;--ai-soft:#eaf0f5;--ai-line:#d3dde6;
+  --sel:#1c1917;--sel-ink:#f6f3ee;--pri:#1c1917;--pri-ink:#fbf8f3;--shadow:0 1px 2px #2a1d1410,0 4px 14px #2a1d140d;
+  --cream:var(--sel);--cream-ink:var(--sel-ink);--copper:var(--accent);--nav:64px}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121110;--card:#1b1a18;--card2:#262420;--line:#312d29;--ink:#f2ede6;--soft:#c2b9ae;--mute:#998f84;
+  --accent:#d39d70;--accent-soft:#2c221b;--ai:#a6bbcf;--ai-soft:#1b2229;--ai-line:#2c3742;
+  --sel:#f2ede6;--sel-ink:#121110;--pri:#f2ede6;--pri-ink:#121110;--shadow:0 1px 2px #0006}}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang TC","Noto Sans TC",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(var(--nav) + 120px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+main{max-width:640px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 20px 24px}
+h1{font-size:13px;margin:0 0 16px;text-align:center;font-weight:600;color:var(--mute);letter-spacing:.32em}
+h2{font-size:22px;margin:0;font-weight:600;letter-spacing:.01em}
+h3{font-size:16px;margin:0 0 8px;font-weight:600}
+.num{font-family:-apple-system,"SF Pro Display","Helvetica Neue",system-ui,sans-serif;font-weight:300;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:var(--card2);color:var(--ink);border-radius:14px;min-height:48px;padding:0 16px;font-weight:500;touch-action:manipulation;transition:background .15s,color .15s,transform .1s}
+button:active{transform:scale(.98)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--pri);color:var(--pri-ink);font-weight:600}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--soft)}
+button.ai{background:var(--ai-soft);color:var(--ai);border:1px solid var(--ai-line);font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+.view{display:none}.view.on{display:block}
+.pane{display:none}.pane.on{display:block}
+.epane{display:none}.epane.on{display:block}
+.estage{display:none}.estage.on{display:block}
+/* iOS 式分段切換 */
+.eseg{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-bottom:18px;background:var(--card2);border-radius:14px;padding:3px}
+.eseg button,.eseg a{min-height:44px;padding:0 4px;border-radius:11px;font-size:15px;background:transparent;color:var(--soft);display:flex;align-items:center;justify-content:center;text-decoration:none;font-weight:500}
+.eseg button[aria-selected=true],.eseg a[aria-current=page]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
+.focus .pseg{display:none}
+/* 步驟：細線進度 */
+.stepper,.eprog{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 18px;padding:0;list-style:none}
+.eprog{grid-template-columns:repeat(3,1fr)}
+.stepper button,.eprog button{min-height:44px;padding:6px 2px 0;border-radius:0;background:transparent;color:var(--mute);font-size:14px;border-top:2px solid var(--line);text-align:center;font-weight:500}
+.stepper button b,.eprog button b{font-family:inherit;font-weight:600;margin-right:4px;font-variant-numeric:tabular-nums}
+.stepper button[aria-current=step],.eprog button.on{color:var(--ink);border-color:var(--ink);font-weight:600}
+.stepper button.done,.eprog button.done{color:var(--soft);border-color:var(--accent)}
+.hint{color:var(--mute);font-size:14px;margin:8px 0 0;line-height:1.55}
+.label{color:var(--mute);font-size:13px;margin:22px 0 8px;letter-spacing:.06em;font-weight:500}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+
+/* 卡片 */
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:12px}
+.ctable{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed;margin-top:8px}
+.ctable th,.ctable td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.ctable th{color:var(--mute);font-weight:500;width:28%}
+.ctable thead th{color:var(--ink);font-weight:600}
+.ctable tr.diff td{font-weight:600;color:var(--ink)}
+.ctable tr.diff th{color:var(--copper)}
+.ctable tr.same{display:none}
+.ctable.all tr.same{display:table-row;opacity:.5}
+.cmp-all{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px;color:var(--soft)}
+.cmp-all input{width:20px;height:20px}
+.topbox{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-top:12px}
+.topbox .row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0}
+.topbox .row+.row{border-top:1px solid var(--line)}
+.topbox .row div{min-width:0}
+.topbox .row button{flex:none;min-height:44px;font-size:15px}
+.rcard{cursor:pointer}
+.card button[aria-pressed=true]:not(.chip){border-color:var(--ink);color:var(--ink);font-weight:600}
+.sthumb{float:right;width:56px;height:56px;object-fit:cover;border-radius:12px;margin:0 0 6px 10px}
+.aphoto{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px}
+.aphoto img{width:120px;height:120px;object-fit:cover;border-radius:14px}
+.dimg{display:block;width:100%;max-width:320px;border-radius:14px;margin:6px 0}
+.dsec{margin:16px 0 4px;font-size:15px}
+.drow{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.drow span{color:var(--soft);flex:none}
+.drow b{font-weight:600;text-align:right;overflow-wrap:anywhere;min-width:0}
+#m-open-box{margin-top:16px}
+#m-box{margin-top:18px;padding-top:4px;border-top:1px solid var(--line)}
+#m-box h3{margin:16px 0 0;font-size:17px}
+.mtime{display:flex;gap:8px}
+.mtime input{flex:1;min-width:0}
+#m-close{margin-top:16px}
+.plist{margin:10px 0 0;padding-left:1.1em;font-size:14px;color:var(--soft)}
+.plist li{margin-top:6px}
+.plist b{color:var(--ink);font-weight:600}
+button.danger{color:#c84b3a;border:1px solid currentColor}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:14px}
+.intro .lead{margin:0;font-size:17px;font-weight:600;line-height:1.5}
+.how3{margin:10px 0 0;padding-left:1.3em;color:var(--soft);font-size:15px}
+.how3 li{margin-top:4px}
+.intro .acts{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.intro .acts button{flex:1 1 140px;min-height:48px}
+.intro .sub{margin:10px 0 0}
+.linkish{background:none;border:0;padding:0 0 0 6px;min-height:44px;display:inline-flex;align-items:center;vertical-align:middle;color:var(--accent);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;display:flex;gap:14px;align-items:center;box-shadow:var(--shadow)}
+.hero .meta{flex:1 1 auto}
+.hero small{display:block;color:var(--mute);font-size:13px}
+.hero b.big{font-size:20px;display:block;font-weight:600;margin:2px 0}
+.hero button{flex:0 0 auto;min-height:52px}
+.pick{display:block;width:100%;text-align:left;background:var(--card);border-radius:16px;padding:14px 16px;margin-top:8px;min-height:64px;border:1px solid var(--line)}
+.pick[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.pick .name{font-weight:600;font-size:17px;display:block}
+.pick .sub{color:var(--mute);font-size:14px;display:block}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag{border:1px solid var(--line);border-radius:999px;padding:1px 10px;font-size:13px;color:var(--soft)}
+.tag.hot{color:var(--accent);border-color:var(--accent-soft);background:var(--accent-soft)}
+.tag.ai{color:var(--ai);border-color:var(--ai-line)}
+.empty{color:var(--mute);text-align:center;padding:36px 12px}
+.sub{color:var(--mute);font-size:14px}
+.note{margin-top:8px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--soft)}
+
+/* 參數 */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.attrsum{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;padding:10px 10px 10px 16px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.attrsum span{display:block;color:var(--mute);font-size:13px;letter-spacing:.06em}
+.attrsum b{display:block;font-size:16px;font-weight:600}
+.attrsum button{min-width:72px}
+.bref{margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--ai-soft);border:1px solid var(--ai-line);font-size:14px}
+.bref .k{color:var(--ai);font-weight:600}
+.bref a{color:var(--ai)}
+.bref ul{margin:6px 0 0;padding-left:18px}
+.chip{border-radius:999px;font-weight:500;min-height:44px;background:transparent;border:1px solid var(--line);color:var(--soft);padding:0 16px}
+.chip[aria-pressed=true]{background:var(--sel);color:var(--sel-ink);border-color:var(--sel);font-weight:600}
+.chip.ghost{border-style:dashed;color:var(--mute)}
+.steppers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:18px}
+.stp{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 8px 8px;text-align:center}
+.stp label{display:block;color:var(--mute);font-size:13px;letter-spacing:.06em}
+.stp label i{font-style:normal;margin-left:4px;opacity:.8}
+.stp .pm{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px;align-items:center;margin-top:4px}
+.stp .pm button{min-height:44px;padding:0;font-size:22px;border-radius:12px;background:var(--card2);font-weight:400}
+.stp input{width:100%;min-width:0;min-height:44px;border:0;border-bottom:1px solid transparent;border-radius:0;background:transparent;color:var(--ink);font-size:26px;font-weight:300;text-align:center;padding:0;margin:0;font-family:inherit;font-variant-numeric:tabular-nums}
+.stp input:focus{outline:none;border-bottom-color:var(--accent)}
+.stp.ov input,.stp.fix input{color:var(--accent)}
+.stp.wide{grid-column:1/-1}
+#time-box .pm{grid-template-columns:40px minmax(0,1fr) 40px}
+#time-box input{font-size:24px;letter-spacing:-.02em}
+.stp.wide .pm{max-width:300px;margin-left:auto;margin-right:auto}
+.stp .auto{display:block;margin:6px auto 0;min-height:32px;padding:2px 12px;font-size:13px;font-weight:400;background:transparent;border:0;color:var(--accent)}
+.facts [data-jump]{cursor:pointer}
+.facts [data-jump] b{text-decoration:underline dotted 1px;text-underline-offset:5px;text-decoration-color:var(--line)}
+.autoline{margin:10px 0 0;font-size:14px;color:var(--mute);line-height:1.55}
+details.more{margin-top:18px;border-top:1px solid var(--line)}
+details.more>summary{min-height:48px;display:flex;align-items:center;color:var(--soft);font-size:15px;list-style:none;cursor:pointer}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary{gap:4px 8px;flex-wrap:wrap;padding:6px 0}
+details.more>summary>span:first-child{flex:none}
+details.more>summary .ms{min-width:0;overflow-wrap:anywhere;color:var(--mute);font-size:13px;line-height:1.4}
+details.more .steppers{margin-top:4px}
+.curve{width:100%;height:auto;display:block;margin-top:6px;overflow:visible}
+.curve .g{stroke:var(--line);stroke-width:1}
+.curve text{fill:var(--mute);font-size:11px;font-family:inherit}
+.curve .ln{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.curve .pt{fill:var(--accent)}
+.curve .pt2{fill:var(--card);stroke:var(--accent);stroke-width:1.5}
+.cvhead{display:flex;justify-content:space-between;align-items:baseline;margin-top:18px;font-size:15px;font-weight:600}
+.cvhead span{font-size:13px;color:var(--mute);font-weight:400}
+.cvnote{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:14px;font-size:15px;line-height:1.6;color:var(--soft)}
+.cvnote b{color:var(--ink);font-weight:600}
+.cvrows{margin:8px 0 0;padding:0;list-style:none}
+.cvrows li{display:grid;grid-template-columns:64px 1fr auto;gap:8px;padding:10px 0;border-top:1px solid var(--line);font-size:14px;align-items:baseline}
+.cvrows li span:first-child{color:var(--mute)}
+.cvrows .st{color:var(--accent);letter-spacing:1px}
+.pace{color:var(--accent);font-size:15px;margin-top:6px;min-height:1.4em;font-variant-numeric:tabular-nums}
+.beanline{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 10px 12px 16px}
+.beanline .name{font-weight:600;font-size:17px}
+.beanline button{min-height:44px;flex:0 0 auto}
+.banner{border-radius:16px;padding:14px 16px;margin-top:12px;background:var(--ai-soft);border:1px solid var(--ai-line)}
+.banner .t{color:var(--ai);font-weight:600;font-size:15px}
+.banner p{margin:4px 0 0;font-size:15px}
+.banner .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.banner .acts button{min-height:44px}
+.banner.plain{background:var(--card);border-color:var(--line)}
+.banner.plain .t{color:var(--accent)}
+/* 配方面板：最重要的一塊，大數字、細線分隔 */
+.recipe{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 16px 12px;margin-top:16px;box-shadow:var(--shadow)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.facts div{padding:2px 8px;border-left:1px solid var(--line)}
+.facts div:first-child{border-left:0;padding-left:2px}
+.facts span{display:block;font-size:13px;color:var(--mute);letter-spacing:.04em}
+.facts b{font-size:22px;display:block;line-height:1.3}
+#curve-seg{grid-template-columns:1fr 1fr;margin:12px 0 4px}
+#es-set .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grind{font-size:15px;color:var(--soft);margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+details{margin-top:12px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--soft);font-size:15px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";width:8px;height:8px;border-right:1.5px solid var(--mute);border-bottom:1.5px solid var(--mute);transform:rotate(-45deg);margin:0 12px 0 4px;transition:transform .15s}
+details[open]>summary::before{transform:rotate(45deg)}
+.recipe summary{color:var(--soft)}
+.steps{list-style:none;margin:0 -6px;padding:0}
+.steps li{display:grid;grid-template-columns:50px minmax(0,1fr) auto;gap:2px 10px;padding:10px 6px;align-items:start}
+.steps li+li{border-top:1px solid var(--line)}
+.steps .t{font-size:16px;font-variant-numeric:tabular-nums;color:var(--soft)}
+.steps .n{font-weight:600}
+.steps .h{grid-column:2;font-size:13px;color:var(--mute);line-height:1.45}
+.steps .w{text-align:right;font-size:13px;color:var(--mute);grid-row:1/3;grid-column:3}
+.steps .w b{display:block;font-size:17px;color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+input[type=text],input[type=date],input[type=number],textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:16px;color:var(--ink);min-height:48px}
+input::placeholder,textarea::placeholder{color:var(--mute);opacity:.8}
+textarea{min-height:76px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* 計時：一個主角，其他退後 */
+.focus h1,.focus .stepper,.focus nav.tabs{display:none}
+.focus .actbar{bottom:0}
+.clockwrap{text-align:center;padding-top:12px}
+.clock{font-size:104px;line-height:1;font-weight:200;letter-spacing:-.03em}
+.nowname{font-size:20px;font-weight:600;margin-top:18px}
+.pour{font-size:54px;line-height:1.1;color:var(--accent);margin-top:4px;font-weight:300}
+.pour small{font-size:18px;color:var(--mute);font-family:inherit;font-weight:500}
+.how{color:var(--soft);font-size:16px;margin-top:6px;min-height:1.5em}
+.tbar{padding:16px 0 4px;margin:6px 0 10px;cursor:pointer;touch-action:manipulation}
+.bar{position:relative;height:10px;border-radius:5px;background:var(--line)}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent);border-radius:5px;transition:width .2s linear}
+.bar-end{position:absolute;top:-6px;bottom:-6px;width:2px;margin-left:-1px;background:var(--ink);opacity:.45;border-radius:1px}
+.bar-band{position:absolute;top:-3px;bottom:-3px;border:1.5px solid var(--ink);opacity:.35;border-radius:4px}
+.bar-marks b{position:absolute;top:-7px;bottom:-7px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--ink)}
+.bar-marks b.pour,.bar-marks b.first{background:var(--copper)}
+.bar-marks b.plan{width:1px;margin-left:0;top:0;bottom:0;background:var(--bg);opacity:.9;border-radius:0}
+.bar-marks b.mark::after{content:attr(data-n);position:absolute;top:-17px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--ink);font-weight:600}
+.barlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:8px}
+.tline{margin-top:8px}
+.tline .bar{height:6px}
+.tline .bar-marks b{top:-5px;bottom:-5px;width:2px;margin-left:-1px}
+.tline .bar-marks b.mark::after{top:-15px;font-size:10px}
+.tline ol{list-style:none;margin:8px 0 0;padding:0;font-size:13px;color:var(--soft)}
+.tline li{display:flex;gap:8px}
+.tline li b{font-weight:500;min-width:3.2em}
+.nextline{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 16px;font-size:16px;text-align:center;color:var(--soft)}
+.nextline b{color:var(--ink);font-weight:600}
+.tools{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+.tools button{min-height:44px;font-size:15px;background:transparent;border:1px solid var(--line);color:var(--soft)}
+.timer-steps{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 12px;margin-top:12px}
+.timer-steps li.now{background:var(--accent-soft);border-radius:10px}
+.timer-steps li.now .t,.timer-steps li.now .n{color:var(--accent)}
+.timer-steps li.done{opacity:.4}
+
+/* 記錄 */
+.trow{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:10px;padding:8px 0}
+.trow>span{font-size:16px;font-weight:600}
+.seg{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:2px;background:var(--card2);border-radius:14px;padding:3px}
+.seg button{min-height:46px;padding:0 2px;font-size:15px;white-space:nowrap;border-radius:11px;background:transparent;color:var(--soft)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
+.stars{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:6px}
+.stars button{padding:0;font-size:24px;color:var(--mute);min-height:52px;border-radius:14px;background:transparent;border:1px solid var(--line)}
+.stars button.on{color:var(--accent);border-color:var(--accent-soft);background:var(--accent-soft)}
+
+/* 底部拇指區按鈕 */
+.actbar{position:fixed;left:0;right:0;bottom:calc(var(--nav) + env(safe-area-inset-bottom));z-index:6;padding:12px 20px calc(10px + var(--pad,0px));background:var(--bg);border-top:1px solid var(--line)}
+.focus .actbar{--pad:env(safe-area-inset-bottom)}
+.actbar .in{max-width:600px;margin:0 auto;display:flex;gap:10px}
+.actbar button{min-height:56px;font-size:17px;flex:1 1 0;border-radius:16px;box-shadow:var(--shadow)}
+.actbar button:not(.primary){background:var(--card);border:1px solid var(--line)}
+.actbar button.primary{flex:2 1 0}
+.actbar .in button.sm{flex:0 0 auto;min-width:76px;padding:0 14px;font-size:16px;color:var(--soft)}
+.actbar .in button.more{min-width:64px}
+#p3 .clockwrap,#es-shot .clockwrap{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.actbar[hidden]{display:none}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;height:calc(var(--nav) + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding:4px 12px env(safe-area-inset-bottom);z-index:7}
+nav.tabs a{color:var(--mute);text-decoration:none;text-align:center;font-size:12px;line-height:1.2;font-weight:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;letter-spacing:.08em}
+nav.tabs a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs a[aria-current=page]{color:var(--ink);font-weight:600}
+nav.tabs a[aria-current=page] svg{stroke-width:1.9}
+
+/* 器材 */
+.gsec{margin-top:22px}
+.gsec h3{font-size:13px;margin:0 0 8px;color:var(--mute);letter-spacing:.06em;font-weight:500}
+.brow{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 14px;margin-top:8px}
+.brow .name{font-weight:600}
+.brow.off .name{color:var(--mute);text-decoration:line-through}
+.brow button{min-height:44px;font-size:15px}
+.gpicks .label:first-child{margin-top:4px}
+.linkbtn{background:none;border:0;color:var(--accent);padding:8px 0;min-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+[hidden]{display:none!important}
+.best{border-top:1px solid var(--line);padding:10px 0 0;margin-top:12px;font-size:14px;color:var(--soft)}
+#last-card .card{margin:14px 0 4px}
+.best.nextb b{color:var(--ink)}
+.best b{color:var(--accent);font-weight:600}
+.hfilter{margin-top:4px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px;scrollbar-width:none}
+.hfilter::-webkit-scrollbar{display:none}
+.hfilter .chip{flex:0 0 auto}
+.evts{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:8px}
+.actbar .dock{max-width:600px;margin:0 auto 8px}
+.actbar .dock[hidden]{display:none}
+.actbar .dock button{min-height:48px;font-size:15px;border-radius:14px;background:var(--card);border:1px solid var(--line);box-shadow:none;padding:0 4px;flex:none}
+.actbar .dock button.warn{border-color:var(--copper);color:var(--copper);font-weight:600}
+.dockon{padding-bottom:calc(var(--nav) + 180px + env(safe-area-inset-bottom))}
+.timing nav.tabs,.timing .pseg,.timing .stepper,.timing h1,.timing .eprog,.timing #v-espresso>.eseg{display:none}
+.actbar button,.acts button,.chip,.presets button,.tools button,.dock button{white-space:nowrap}
+.chips .chip,.gpicks .chip{white-space:normal;overflow-wrap:anywhere;max-width:100%;line-height:1.3}
+.trow .seg{background:none;padding:0;gap:6px}
+.trow .seg button{background:var(--card2);border:1px solid var(--line);min-height:46px}
+.trow .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);border:2px solid var(--ink)}
+.prepb,.prepb .sub,#rec-gear-sum{overflow-wrap:anywhere}
+.timing .actbar{bottom:0;--pad:env(safe-area-inset-bottom)}
+.loglist{list-style:none;margin:12px 0 0;padding:0;font-size:15px;color:var(--soft)}
+.loglist li{display:flex;justify-content:space-between;padding:6px 2px;border-bottom:1px solid var(--line)}
+.loglist li:last-child{border-bottom:0}
+.loglist b{font-weight:500}
+.lrow{display:grid;grid-template-columns:72px 1fr 92px;gap:8px;align-items:center;margin-top:8px}
+.lrow input{padding:10px}
+.lrow .lname{font-size:15px;font-weight:600}
+.colhead{display:grid;gap:8px;color:var(--mute);font-size:13px;margin-top:10px;padding:0 10px;letter-spacing:.04em}
+.colhead.g3h{grid-template-columns:80px 1fr 84px}
+.colhead.lh{grid-template-columns:72px 1fr 92px;padding:0}
+.evhint{color:var(--mute);font-size:13px;text-align:center;margin:10px 0 0}
+.srow{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:10px}
+.srow .g3{display:grid;grid-template-columns:80px 1fr 84px;gap:8px}
+.srow .g3 input,.srow>input{padding:10px}
+.srow>input{margin-top:8px}
+.srow .rm{min-height:44px;font-size:14px;margin-top:8px}
+.secth{font-size:13px;margin:32px 0 0;color:var(--mute);letter-spacing:.08em;font-weight:500}
+.ey{margin-top:8px;color:var(--accent);font-weight:600}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.presets button{min-height:44px;font-size:15px;background:transparent;border:1px dashed var(--line);color:var(--soft)}
+
+/* 紀錄 */
+.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 4px}
+.summary div{padding:0 12px;border-left:1px solid var(--line)}
+.summary div:first-child{border-left:0}
+.summary span{display:block;color:var(--mute);font-size:13px;letter-spacing:.04em}
+.summary b{font-size:28px}
+.day{color:var(--mute);font-size:13px;margin:24px 0 0;letter-spacing:.06em}
+.card .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.card .name{font-weight:600;font-size:17px}
+.card .acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.card .acts button{min-height:44px;font-size:15px}
+.card .acts button:not(.primary):not(.ghost){background:transparent;border:1px solid var(--line)}
+
+/* 底部抽屜式表單 */
+dialog{border:0;background:var(--bg);color:var(--ink);padding:0;width:100%;max-width:640px;max-height:92vh;margin:auto auto 0;border-radius:24px 24px 0 0}
+dialog::backdrop{background:#0008;backdrop-filter:blur(2px)}
+.sheet{padding:10px 20px 0;overflow:auto;max-height:calc(92vh - 84px)}
+.sheet::before{content:"";display:block;width:36px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
+.sheet-btns{display:flex;gap:10px;padding:12px 20px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
+.sheet-btns button{flex:1 1 0;min-height:54px;font-size:17px}
+.sheet-btns button.primary{flex:2 1 0}
+.scanstate{border-radius:14px;padding:10px 12px;background:var(--ai-soft);color:var(--ai);font-size:15px;margin-bottom:6px}
+.scanstate[hidden]{display:none}
+.toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--pri);color:var(--pri-ink);padding:10px 18px;border-radius:999px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center;box-shadow:var(--shadow)}
+.toast.on{opacity:1}
+.toast.low{top:auto;bottom:calc(var(--abh,96px) + 10px)}
+.tflash{margin:6px 0 0;min-height:1.6em;font-size:15px;line-height:1.6;text-align:center;color:var(--ink);font-weight:500;opacity:0;transition:opacity .2s}
+.tflash.on{opacity:1}
+#p3.prep .tflash{display:none}
+@media (pointer:coarse){body.typing:not(.timing) .actbar,body.typing:not(.timing) nav.tabs{display:none}}
+.rsum{margin:4px 0 0;line-height:1.5;color:var(--ink)}
+.brow .name .sub{display:block;font-weight:400}
+.store-note{color:var(--mute);font-size:13px;text-align:center;margin-top:28px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (max-width:370px){main{padding-left:16px;padding-right:16px}.clock{font-size:84px}.pour{font-size:44px}.facts b{font-size:18px}.facts div{padding:2px 5px}.stp input{font-size:22px}.stp{padding-left:6px;padding-right:6px}.summary b{font-size:24px}}
+@media (max-width:350px){.stp .pm{grid-template-columns:1fr 1fr}.stp input{grid-column:1/-1;grid-row:1}}
+.trow{grid-template-columns:58px 1fr}
+.wrow{grid-template-columns:1fr;gap:4px}.wrow>span{font-size:14px;color:var(--soft);font-weight:500}
+.lvh{font-size:13px;margin-top:4px}
+.segstate{margin:8px 0 0;font-size:15px;color:var(--soft);text-align:center}.segstate b{color:var(--ink)}
+.timer-steps .moved{color:var(--accent)}
+.plan{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;font-size:15px}
+.banner .plan{border-top:0;margin-top:0;padding-top:0}
+.pl-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.pl-h b{color:var(--accent);font-weight:600}
+.conf{font-size:13px;color:var(--mute)}
+.plan p{margin:6px 0 0;overflow-wrap:anywhere}.plan .pl-1{font-weight:600}
+.pk{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px;margin-right:6px;background:var(--ink);color:var(--bg);vertical-align:1px}
+.pk.soft{background:var(--card2);color:var(--soft)}
+.nextcup .srclab{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--soft);white-space:nowrap}
+.nc-bean{margin-top:4px}.nc-bean b{display:block;font-size:17px;overflow-wrap:anywhere}
+.pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 6px;margin-top:10px}
+.pgrid div{min-width:0}.pgrid span{display:block;font-size:12px;color:var(--mute)}.pgrid b{display:block;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.rrow{display:block;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 2px;min-height:44px;color:var(--ink)}
+.rrow .name{display:block;font-weight:600;overflow-wrap:anywhere}.rrow .sub{display:block}
+.qacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.entries{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.entry{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;min-height:64px;padding:10px 12px}
+.entry b{font-size:15px}.entry small{font-size:12px;font-weight:400;opacity:.8;line-height:1.35}
+.entry.off,.entry:disabled{opacity:.5;cursor:default;background:transparent;border-style:dashed}
+.qskip{display:block;margin:10px auto 0}
+.plist{margin:6px 0 0;padding:0;list-style:none}.plist li{padding:6px 0;border-top:1px solid var(--line)}.plist li:first-child{border-top:0}.plist .sub{margin:2px 0 0}
+.qmain{display:grid;grid-template-columns:1fr;gap:8px;margin-top:14px}
+.tagline{margin:-2px 0 6px;color:var(--soft);font-size:15px}
+.hbean .q{font-size:13px;color:var(--mute);letter-spacing:.04em}
+.hbean .row{display:flex;align-items:center;gap:10px;margin-top:4px}
+.hbean .bn{flex:1 1 auto;font-size:22px;font-weight:600;overflow-wrap:anywhere;line-height:1.25}
+.hbean .row button{flex:0 0 auto;min-height:40px}
+.hbean .tbd{font-size:12px;color:var(--mute)}
+.hbean.slim{margin:0 0 10px;padding:0 2px}
+.hbean.slim .row{margin-top:0;gap:8px}
+.hbean.slim .q{flex:0 0 auto;font-size:13px}
+.hbean.slim .bn{font-size:16px;font-weight:600}
+.hbean.slim .row button{min-height:44px;padding:6px 12px;font-size:14px}
+.hbean.slim .hb-meta{margin:2px 0 0;padding-left:0;font-size:13px}
+.hbean.slim .bn small.hb-meta{display:block;margin:0;font-weight:400;color:var(--soft);line-height:1.35}
+@media (max-height:600px){h1{display:none}.qmain{grid-template-columns:1fr 1fr;margin-top:10px}.qmain button{padding:0 10px;font-size:16px}.qmain .second{min-height:56px}#last-card .card{margin-top:10px}.nlist{gap:6px}}
+.nlist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.nlist li,.nl-dont{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:baseline;margin:0;overflow-wrap:anywhere}
+.nlist li{font-size:17px;font-weight:600}
+.nl-dont{margin:8px 0 0;font-size:15px;color:var(--soft)}
+.nk{display:inline-block;font-size:13px;font-weight:600;white-space:nowrap;padding:2px 8px;border-radius:999px;background:var(--ink);color:var(--bg)}
+.nk.soft{background:var(--card2);color:var(--soft);border:1px solid var(--line)}
+.nl-how{margin:8px 0 0}
+.nl-why{display:block;font-size:14px;font-weight:400;color:var(--soft);margin-top:2px}
+.hmore{margin-top:22px;border-top:1px solid var(--line);padding-top:10px}
+.hmore>summary{font-size:15px;color:var(--soft);min-height:44px;display:flex;align-items:center;cursor:pointer}
+.hmore .hents{margin-top:8px}
+.hmore .hm-mode{margin-top:14px}
+.hmore .eseg.mode{margin:6px 0 0}
+.nc-main{font-size:17px;margin:8px 0 0;overflow-wrap:anywhere}.nc-main b{color:var(--accent)}
+.nc-params{font-size:17px;font-weight:600;margin:6px 0 0}
+.nc-gear{margin:4px 0 0;overflow-wrap:anywhere}
+.nc-conf{font-size:13px;color:var(--mute);margin:6px 0 0}
+.nc-more{margin-top:8px}.nc-more summary{font-size:14px;color:var(--soft)}
+.hents{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.hent{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;min-height:66px;padding:10px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600}
+.hent small{font-size:12px;font-weight:400;color:var(--mute);line-height:1.3}
+.hent .pb{display:block;width:100%;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.hent .pb i{display:block;height:100%;background:var(--accent)}
+.prep{padding:6px 0 4px}.prep h2{margin:6px 0 4px}
+.prepl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:17px;margin:12px 0}.prepl span{color:var(--mute);font-size:15px}.prepl b{font-weight:600;overflow-wrap:anywhere}
+.srcl{font-size:13px;color:var(--soft);border:1px solid var(--line);border-radius:999px;display:inline-block;padding:2px 10px;margin:0}
+.prepb{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:10px 0}
+.prepb .name{font-size:22px;font-weight:600}.prepb .srcl{display:inline-block;margin-top:8px}
+.prep-more{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 0}.prep-more .linkish{padding:0}
+#p3.prep .clockwrap,#p3.prep .tbar,#p3.prep #next-line,#p3.prep #seg-state,#p3.prep #evhint,#p3.prep #loglist,#p3.prep #t-reset,#p3.prep #t-quit{display:none}
+#p3:not(.prep) #prep{display:none}
+#p3.prep .t-src{display:none}
+.t-src{text-align:center;margin:0 0 4px}
+.recsrc{margin-top:8px}.recsrc p{margin:0}
+.rec-sec{margin-top:26px;padding-top:12px;border-top:1px solid var(--line)}
+
+.qmain button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;font-size:17px}
+.qmain .second{background:var(--card);color:var(--ink);border:1px solid var(--line);min-height:50px;font-weight:500}
+#p3.prep #t-skip{display:none}
+#p4.saved>:not(#after-save){display:none!important}.result h2{margin:4px 0 6px}.result .card{margin:12px 0 4px}
+.hgrp{margin:18px 0 6px}.hgrp-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.hgrp-h h3{margin:0;font-size:18px}
+.hauto{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px;margin:6px 0}.hauto span{flex:1}
+.hold>summary{font-size:14px;color:var(--soft);margin:6px 0}
+.nc-h{font-size:13px;color:var(--mute);letter-spacing:.04em}
+.nc-ex{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--card2);font-size:14px;line-height:1.5}
+.exlab{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:0 8px;margin-right:6px;color:var(--soft);background:var(--card)}
+.nc-auto{margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:14px;line-height:1.5}
+.nc-auto .row{display:flex;align-items:center;gap:10px}.nc-auto .row span{flex:1 1 auto}.nc-auto .row button{flex:0 0 auto;min-height:38px}
+.qmain button small{font-size:12px;font-weight:400;opacity:.8;line-height:1.3}
+.aft{margin-top:10px}
+.aft .aftrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.aft .aftrow label,.aft .aseg label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.aft .pmn{display:flex;align-items:center;gap:6px}.aft .pmn b{min-width:2em;text-align:center;font-size:18px}
+.aft .pmn button{min-width:44px}
+.aft .aseg{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px;align-items:end;padding:8px 0;border-top:1px solid var(--line)}
+.aft .aseg > b{align-self:center;font-weight:600;font-size:14px;min-width:4.5em}
+.aft .aseg{grid-template-columns:1fr 1fr}
+.aft .aseg > b{grid-column:1/-1;min-width:0}
+.aft .aseg input{padding-left:10px;padding-right:10px}
+.aft .aseg.bad input[data-acum]{border-color:var(--bad,#c0392b)}
+#t-steps .t s.orig{opacity:.55;font-size:.85em;margin-left:4px}
+.planshift{display:block;margin-top:2px;color:var(--mute);font-size:13px}
+.dgrid{margin:8px 0}
+.fsub{margin-top:8px}.fsub>span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.fown{display:flex;gap:8px;margin-top:8px}.fown input{flex:1;min-width:0}
+.segr{border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:8px}.segr.bad{border-color:#b4532a}
+.segh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.segh b{font-size:15px}.segh .sub{margin-right:auto}
+.seg.mini{width:auto;flex:none}.seg.mini button{min-height:36px;padding:0 10px;font-size:14px}
+.segr .sm,.lrow .sm{min-height:36px;padding:0 10px;font-size:14px}
+.segf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;align-items:end}
+.segf label span{display:block;font-size:13px;color:var(--mute)}.segf input{width:100%}
+.segf .inc{grid-column:1/-1;font-size:14px;color:var(--soft)}.segr.bad .inc{color:#b4532a}
+.dripl{margin:8px 0 0}
+.loglist li.qseg{align-items:center;gap:8px}.loglist li.qseg>span{flex:1;min-width:0}
+.qcum{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--mute)}.qcum input{width:76px;padding:6px 8px;font-size:15px}
+.loglist li.bad .qcum input{border-color:#b4532a}
+.hsearch{width:100%;margin-top:8px}
+.fsep{flex:0 0 1px;align-self:stretch;background:var(--line);margin:4px 2px}
+.dl{display:grid;grid-template-columns:64px 1fr;gap:8px;font-size:14px;margin-top:6px}.dl span{color:var(--mute)}.dl div{overflow-wrap:anywhere}
+.seglist{margin-top:8px;font-size:14px;color:var(--soft)}.seglist div{padding:3px 0;border-bottom:1px dashed var(--line)}
+.hint.legacy{border-left:3px solid var(--line);padding-left:8px}
+.nextl{margin-top:6px}
+#rd-acts{position:sticky;bottom:0;background:var(--bg);padding:10px 0 4px;display:flex;flex-wrap:wrap;gap:8px}
+.name{overflow-wrap:anywhere}
+/* 第 25 版：底部三個分頁、沖法切換 */
+.eseg.mode{grid-template-columns:1fr 1fr;margin:0 0 14px}
+.rowlink{display:block;text-decoration:none;color:var(--ink)}
+.rowlink b{display:block;font-weight:600}
+.rowlink .sub{display:block;margin-top:4px}
+.backrow{margin:0 0 6px}
+.backrow .linkish{padding:0;text-decoration:none;font-size:15px}
+</style>
+</head>
+<body>
+<main>
+  <h1>咖啡沖煮紀錄</h1>
+  <p class="tagline" id="tagline">打開就知道下一杯怎麼沖；沖完點三下記好，下一杯更好喝。</p>
+
+  <!-- 沖煮 -->
+  <section class="view" id="v-brew" aria-label="手沖">
+    <nav class="stepper" aria-label="沖煮步驟" hidden>
+      <button data-go="1"><b>1</b>選豆</button>
+      <button data-go="2"><b>2</b>參數</button>
+      <button data-go="3"><b>3</b>計時</button>
+      <button data-go="4"><b>4</b>記錄</button>
+    </nav>
+
+    <!-- 1 選豆 -->
+    <div class="pane" id="p1">
+      <div class="hbean slim" id="home-bean"></div>
+      <div id="bean-box" hidden>
+        <div class="label">換成哪支豆子？</div>
+        <div class="acts beanacts"><button type="button" id="p1-scan" hidden>掃描豆袋</button><button type="button" id="p1-add">手動新增</button></div>
+        <div id="bean-picks"></div>
+      </div>
+      <div id="last-card"></div>
+      <div class="qmain"><button type="button" class="primary" id="quick">開始沖這一杯</button><button type="button" class="second" id="q-after">已經沖完，補紀錄</button></div>
+      <details class="hmore" id="home-more"><summary>紀錄、最佳配方、比較、濃縮</summary>
+        <div id="home-entries"></div>
+        <div id="home-auto" hidden></div>
+        <div class="label hm-mode">想沖濃縮或打奶泡</div>
+        <nav class="eseg pseg mode" aria-label="沖法"><a href="#brew" data-pv="brew">手沖</a><a href="#espresso" data-pv="espresso">濃縮・拉花</a></nav>
+      </details>
+    </div>
+
+    <!-- 2 參數 -->
+    <div class="pane" id="p2">
+      <div class="beanline"><div><span class="sub">豆子</span><div class="name" id="bl-name">未選豆子</div><div class="sub" id="bl-sub"></div></div><button data-go="1">換</button></div>
+      <div id="adv-box"></div>
+
+      <div class="label">濾杯</div><div class="chips" data-key="dripper"></div>
+      <div id="valve-box"></div>
+      <div id="filter-box"></div>
+      <div id="brew-gear">
+        <div class="label" id="bg-h">磨豆機、刻度和用水</div>
+        <div class="gpicks" id="gear-picks"></div>
+        <div class="two" id="g-two">
+          <div id="g-grinder-box"><div class="label">磨豆機</div><input type="text" id="g-grinder" placeholder="例如：C40"></div>
+          <div><div class="label">刻度</div><input type="text" id="g-set" placeholder="例如：24 格"></div>
+        </div>
+        <div class="label">用什麼水</div><input type="text" id="g-water" list="water-list" placeholder="例如：RO 水加礦物質">
+              </div>
+
+      <div class="steppers">
+        <div class="stp"><label for="dose-v">粉量<i>g</i></label><div class="pm"><button type="button" data-step="dose:-0.5" aria-label="粉量減 0.5 克">−</button><input class="num" id="dose-v" inputmode="decimal" enterkeyhint="done" autocomplete="off"><button type="button" data-step="dose:0.5" aria-label="粉量加 0.5 克">＋</button></div></div>
+        <div class="stp"><label for="water-v">總水量<i>g</i></label><div class="pm"><button type="button" data-step="water:-10" aria-label="水量減 10 克">−</button><input class="num" id="water-v" inputmode="numeric" enterkeyhint="done" autocomplete="off"><button type="button" data-step="water:10" aria-label="水量加 10 克">＋</button></div></div>
+        <div class="stp" id="temp-box"><label for="temp-v">水溫<i>°C</i></label><div class="pm"><button type="button" data-step="temp:-1" aria-label="水溫降 1 度">−</button><input class="num" id="temp-v" inputmode="numeric" enterkeyhint="done" autocomplete="off"><button type="button" data-step="temp:1" aria-label="水溫升 1 度">＋</button></div><button type="button" class="auto" data-auto="temp" hidden>改回自動</button></div>
+        <div class="stp" id="time-box"><label for="time-v">總時間<i>分:秒</i></label><div class="pm"><button type="button" data-step="time:-5" aria-label="總時間少 5 秒">−</button><input class="num" id="time-v" inputmode="text" enterkeyhint="done" autocomplete="off" aria-describedby="main-hint"><button type="button" data-step="time:5" aria-label="總時間多 5 秒">＋</button></div><button type="button" class="auto" data-auto="time" hidden>改回自動</button></div>
+      </div>
+      <p class="hint" id="main-hint">粉量和水量各自調整，粉水比會自動算出來。時間可以直接打 2:30、230 或 150秒，也能按 −／＋ 每次 5 秒。</p>
+      <div class="recipe" aria-live="polite">
+        <div class="facts">
+          <div><span>粉 : 水</span><b class="num" id="rtxt">1:16</b></div>
+          
+          <div><span>悶蒸用水</span><b class="num" id="bloom">40 g</b></div>
+        </div>
+        <b id="ttime" hidden></b><b id="ttemp" hidden></b>
+        <p class="autoline" id="auto-line"></p>
+        <p class="grind" id="grind"></p>
+        <details><summary>看分段注水表</summary><ol class="steps" id="steps"></ol></details>
+      </div>
+
+      <details class="more" id="more-set">
+        <summary id="more-sum">更多設定</summary>
+      <div class="attrsum" id="attr-sum" hidden><div><span>這支豆子</span><b id="attr-txt"></b></div><button type="button" id="attr-edit" aria-controls="attrs" aria-expanded="false">修改</button></div>
+      <div id="attrs">
+      <div class="label">烘焙程度</div><div class="chips" data-key="roast"></div>
+      <div class="label">處理法</div><div class="chips" data-key="process"></div>
+      <div class="label">想要的風味</div><div class="chips" data-key="flavor"></div>
+      <p class="hint">不確定可以不選，再按一次可取消。沒選的會照一般中焙、平衡風味計算。</p>
+      </div>
+
+
+      <div id="tpl-box"></div>
+      <div id="ai-recipe-box"></div>
+      <div class="tools"><button type="button" id="edit-steps">自己調整注水分段</button><button type="button" id="save-tpl">存成我的配方</button></div>
+      </details>
+      <datalist id="water-list"><option value="RO 水加礦物質"><option value="礦泉水"><option value="濾水器的水"><option value="自來水煮沸"></datalist>
+    </div>
+
+    <!-- 3 計時 -->
+    <div class="pane" id="p3">
+      <div class="prep" id="prep"></div>
+      <p class="t-src"><span class="srcl" id="t-src"></span></p>
+      <div class="clockwrap">
+        <div class="clock num" id="clock" role="timer" aria-live="off">0:00</div>
+        <div class="nowname" id="now-name">準備好就按開始</div>
+        <div class="pour num" id="now-pour"></div>
+        <div class="how" id="now-how"></div>
+        <div class="pace" id="now-pace"></div>
+      </div>
+      <p class="tflash" id="t-flash" aria-live="polite"></p>
+      <div class="tbar" id="bar-wrap" title="按一下記下此刻">
+        <div class="bar" role="progressbar" aria-label="沖煮進度" aria-valuemin="0" aria-valuemax="100" id="bar"><i id="bar-i"></i><span class="bar-marks" id="bar-plan"></span><span class="bar-end" id="bar-end"></span><span class="bar-marks" id="bar-marks"></span></div>
+        <div class="barlab num"><span id="bar-l">0:00</span><span id="bar-r"></span></div>
+      </div>
+      <div class="nextline" id="next-line" aria-live="polite"></div>
+      <p class="segstate" id="seg-state" aria-live="polite"></p>
+      <div class="acts tools"><button type="button" id="sound" aria-pressed="true">提示音開</button><button type="button" id="t-skip">跳過計時，補紀錄</button><button type="button" id="t-reset">重新計時</button><button type="button" class="ghost" id="t-quit">放棄這次，不儲存</button></div>
+      <p class="evhint" id="evhint">點一下時間或進度條，會在那個時間留一個「時間標記」，方便之後寫備註，不算分段。倒完一段請按下方「這段注完了」。</p>
+      <ol class="loglist" id="loglist"></ol>
+      <p class="hint" id="awake-hint" hidden></p>
+      <details><summary>看全部步驟（時間會照你實際按的調整）</summary><div class="timer-steps"><ol class="steps" id="t-steps"></ol></div></details>
+    </div>
+
+    <!-- 4 記錄 -->
+    <div class="pane" id="p4">
+      <h2>這杯好喝嗎？</h2>
+      <div class="stars" id="stars"></div>
+      <div class="chips qtags" id="qtags" role="group" aria-label="喝起來（可以選好幾個）"></div>
+      <p class="hint" id="rec-hint">只填星等也可以儲存，其他可略過。</p>
+      <div class="card rec-sec" id="rec-src">
+        <h3 style="margin:0">確認這杯的數字</h3>
+        <p class="sub" id="rec-src-t" style="margin:4px 0 0"></p>
+        <p class="rsum num" id="rec-sum"></p>
+        <details id="rec-edit"><summary>數字不對，改一下</summary>
+          <div id="aft-box" hidden></div>
+          <details id="pour-rec" hidden><summary>注水段落</summary><div id="pour-rows"></div></details>
+          <details id="rec-gear"><summary id="rec-gear-sum">這杯用的器材</summary><div id="rec-gear-body"></div></details>
+          <details id="rec-more">
+            <summary>總時間和其他參數（選填）</summary>
+            <div id="fields"></div>
+            <p class="hint">想加或隱藏欄位：<button type="button" class="linkish" id="go-fields">到「器材與設定」設定紀錄欄位</button></p>
+          </details>
+        </details>
+      </div>
+      <details id="detail-more"><summary>想記細一點</summary>
+        <div class="label">一句話感受（會照你打的字保留）</div>
+        <textarea id="note" rows="2" placeholder="例如：酸很亮，尾巴有點苦"></textarea>
+        <div class="label">喝到的風味</div><div class="chips" id="flv"></div>
+        <div id="flv-more"></div>
+        <div class="label">水流</div>
+        <div id="wfq"></div>
+        <textarea id="wf-note" rows="2" maxlength="120" placeholder="例如：第二段水柱太粗、繞圈不穩" aria-label="倒水時的狀況"></textarea>
+        <div class="label">八個維度</div><div id="taste-rows"></div>
+        <div class="label">水流和粉床</div><div id="wf-more"></div>
+        <div class="label">還會想再沖這杯嗎？</div><div class="chips" id="again"></div>
+      </details>
+      <div id="after-save"></div>
+      <p class="cancel-row" id="rec-cancel-row"><button type="button" class="linkish" id="rec-cancel">取消，不儲存</button></p>
+    </div>
+  </section>
+
+  <!-- 濃縮：跟手沖完全分開的流程、紀錄和器材 -->
+  <section class="view" id="v-espresso" aria-label="濃縮・拉花">
+    <nav class="eseg pseg mode" aria-label="沖法"><a href="#brew" data-pv="brew">手沖</a><a href="#espresso" data-pv="espresso">濃縮・拉花</a></nav>
+    <div class="eseg" role="tablist" aria-label="濃縮">
+      <button type="button" role="tab" data-epane="make">萃取一杯</button>
+      <button type="button" role="tab" data-epane="log">濃縮紀錄</button>
+      <button type="button" role="tab" data-epane="gear">濃縮器材</button>
+    </div>
+
+    <div class="epane" id="ep-make">
+      <nav class="eprog" aria-label="濃縮步驟"><button type="button" data-es="set"><b>1</b>參數</button><button type="button" data-es="shot"><b>2</b>萃取</button><button type="button" data-es="rec"><b>3</b>記錄</button></nav>
+
+      <div class="estage" id="es-set">
+        <div class="beanline"><div><span class="sub">豆子</span><div class="name" id="e-bl-name">未選豆子</div><div class="sub" id="e-bl-sub"></div></div><button type="button" id="e-bean-btn" aria-expanded="false">換</button></div>
+        <div id="e-bean-picks" hidden></div>
+        <div id="e-prev"></div>
+        <div id="e-adv"></div>
+        <div class="steppers">
+          <div class="stp"><label for="e-dose">粉量<i>g</i></label><div class="pm"><button type="button" data-estep="dose:-0.5" aria-label="粉量減 0.5 克">−</button><input class="num" id="e-dose" inputmode="decimal" enterkeyhint="done" autocomplete="off"><button type="button" data-estep="dose:0.5" aria-label="粉量加 0.5 克">＋</button></div></div>
+          <div class="stp"><label for="e-yield-in">咖啡液<i>g</i></label><div class="pm"><button type="button" data-estep="yield:-1" aria-label="咖啡液減 1 克">−</button><input class="num" id="e-yield-in" inputmode="decimal" enterkeyhint="done" autocomplete="off"><button type="button" data-estep="yield:1" aria-label="咖啡液加 1 克">＋</button></div></div>
+          <div class="stp" id="e-temp-box"><label for="e-temp">水溫<i>°C</i></label><div class="pm"><button type="button" data-estep="temp:-1" aria-label="水溫降 1 度">−</button><input class="num" id="e-temp" inputmode="numeric" enterkeyhint="done" autocomplete="off"><button type="button" data-estep="temp:1" aria-label="水溫升 1 度">＋</button></div><button type="button" class="auto" data-eauto="temp" hidden>改回自動</button></div>
+          <div class="stp" id="e-time-box"><label for="e-time-v">目標時間<i>秒</i></label><div class="pm"><button type="button" data-estep="time:-1" aria-label="目標時間少 1 秒">−</button><input class="num" id="e-time-v" inputmode="text" enterkeyhint="done" autocomplete="off"><button type="button" data-estep="time:1" aria-label="目標時間多 1 秒">＋</button></div><button type="button" class="auto" data-eauto="time" hidden>改回自動</button></div>
+        </div>
+        <p class="hint">粉量和咖啡液各自調整，比例會自動算出來。目標時間可以直接打秒數，或按 −／＋ 每次 1 秒。</p>
+        <div class="recipe" aria-live="polite">
+          <div class="facts">
+            <div><span>粉 : 咖啡液</span><b class="num" id="e-rtxt">1:2.0</b></div>
+            <div><span>停在幾秒</span><b class="num" id="e-time">25–31 秒</b></div>
+            
+            <div><span>第一滴約</span><b class="num" id="e-yield">5–9 秒</b></div>
+          </div>
+          <b id="e-ttemp" hidden></b><p class="autoline" id="e-auto-line"></p>
+          <p class="grind" id="e-grind"></p>
+        </div>
+        <div class="label">這杯的研磨刻度</div><input type="text" id="e-set" placeholder="例如：3.0">
+        <details class="more" id="e-more">
+          <summary id="e-more-sum">更多設定</summary>
+        <div class="label">預浸</div><div class="chips" id="e-pre"></div>
+        <div class="label">萃取壓力</div><div class="chips" id="e-bar"></div>
+        <p class="hint">預浸是先用低壓把粉餅泡濕再萃取。咖啡機不能調預浸或壓力，就維持「不預浸、9 bar」。</p>
+        <div id="e-gear-box">
+          <p class="hint" id="e-gear-sum"></p>
+          <div id="e-gear"></div>
+          <div class="label">用什麼水（選填）</div><input type="text" id="e-water" list="water-list" placeholder="例如：RO 水加礦物質">
+        </div>
+        </details>
+      </div>
+
+      <div class="estage" id="es-shot">
+        <div class="clockwrap">
+          <div class="clock num" id="e-clock" role="timer" aria-live="off">0.0</div>
+          <div class="nowname" id="e-now">準備好就按「開始萃取」</div>
+          <div class="how" id="e-how"></div>
+        </div>
+        <div class="nextline" id="e-next" aria-live="polite"></div>
+        <div class="tbar" id="e-bar-wrap" title="按一下記下此刻">
+          <div class="bar" role="progressbar" aria-label="萃取時間" aria-valuemin="0" aria-valuemax="100" id="e-bar-p"><i id="e-bar-i"></i><span class="bar-band" id="e-bar-band"></span><span class="bar-marks" id="e-bar-marks"></span></div>
+          <div class="barlab num"><span id="e-bar-l">0 秒</span><span id="e-bar-r"></span></div>
+        </div>
+        <p class="evhint" id="e-evhint">想記下當下狀況，點一下時間或進度條就會留一個時間標記</p>
+        <ol class="loglist" id="e-log"></ol>
+      </div>
+
+      <div class="estage" id="es-rec">
+        <h2>這杯濃縮怎麼樣？</h2>
+        <p class="sub" id="e-sum"></p>
+        <div class="label">飲品（選填）</div><div class="chips" id="e-drink" role="group" aria-label="飲品"></div>
+        <div class="two">
+          <div><div class="label">秤到的咖啡液 g</div><input type="number" inputmode="decimal" step="any" id="e-out" placeholder="秤上的數字"></div>
+          <div><div class="label">萃取時間（秒）</div><input type="number" inputmode="decimal" step="any" id="e-secs"></div>
+        </div>
+        <p class="ey" id="e-real"></p>
+        <div id="e-marks"></div>
+        <div id="e-taste" style="margin-top:6px"></div>
+        <div class="label">喝到的風味（選 1–3 個大類，選填）</div><div class="chips" id="e-flv"></div>
+        <details id="e-flv-d"><summary>風味細項（選填）</summary><div id="e-flv-more"></div></details>
+        <div class="label" id="e-stars-l">整體評分</div>
+        <div class="stars" id="e-stars"></div>
+        <div class="label">備註（選填）</div>
+        <textarea id="e-note" rows="2" placeholder="例如：油脂厚、尾韻像黑巧克力"></textarea>
+        <details id="e-rec-more">
+          <summary>更多參數（選填）</summary>
+          <div class="two">
+            <div><div class="label">第一滴（秒）</div><input type="number" inputmode="decimal" step="any" id="e-first"></div>
+            <div><div class="label">實際水溫 °C</div><input type="number" inputmode="decimal" step="any" id="e-treal"></div>
+          </div>
+          <div class="two">
+            <div><div class="label">TDS 濃度 %（有測量筆再填）</div><input type="number" inputmode="decimal" step="any" id="e-tds"></div>
+            <div><div class="label">實際壓力 bar</div><input type="number" inputmode="decimal" step="any" id="e-bar-real"></div>
+          </div>
+          <div class="label">布粉、整粉</div><div class="chips" id="e-prep"></div>
+        </details>
+        <div id="m-open-box"><button type="button" id="m-open">＋ 加入奶泡紀錄</button></div>
+        <section id="m-box" hidden aria-labelledby="m-h">
+          <h3 id="m-h">打奶泡</h3>
+          <p class="hint">全部選填，不填也能直接儲存。<span id="m-from"></span></p>
+          <div class="label">奶的種類</div><div class="chips" id="m-type"></div>
+          <div class="two">
+            <div><div class="label">奶量 ml</div><input type="number" inputmode="decimal" step="any" id="m-ml"></div>
+            <div><div class="label">打發後溫度 °C</div><input type="number" inputmode="decimal" step="any" id="m-temp"></div>
+          </div>
+          <div class="label">打發時間（秒）</div>
+          <div class="mtime"><input type="number" inputmode="decimal" step="any" id="m-secs" aria-label="打發時間（秒）"><button type="button" id="m-timer">開始計時</button></div>
+          <div class="label">奶泡質地</div><div class="chips" id="m-tex"></div>
+          <div class="label">口感</div><div class="chips" id="m-feel"></div>
+          <details id="m-more">
+            <summary>更多奶泡參數</summary>
+            <div class="label">奶的品牌</div><input type="text" id="m-brand" maxlength="40">
+            <div class="two">
+              <div><div class="label">起始奶溫 °C</div><input type="number" inputmode="decimal" step="any" id="m-start"></div>
+              <div><div class="label">鋼杯容量 ml</div><input type="number" inputmode="decimal" step="any" id="m-pitcher"></div>
+            </div>
+            <div class="label">蒸氣棒位置、打發手法</div><input type="text" id="m-tech" maxlength="200">
+            <div class="label">奶泡備註</div><textarea id="m-note" rows="2"></textarea>
+          </details>
+          <h3>拉花</h3>
+          <div class="label">圖案</div><div class="chips" id="a-pat"></div>
+          <div class="label">拉花完成度（和咖啡味道分開）</div><div class="stars" id="a-stars"></div>
+          <div class="label">常見問題（可複選）</div><div class="chips" id="a-iss"></div>
+          <div class="label">拉花備註</div><textarea id="a-note" rows="2"></textarea>
+          <div class="label">成品照片（選填，一張）</div><div id="a-photo"></div>
+          <p class="hint" id="a-photo-hint"></p>
+          <button type="button" class="ghost" id="m-close">不記奶泡，收起來</button>
+        </section>
+        <div id="e-after"></div>
+      </div>
+    </div>
+
+    <div class="epane" id="ep-log">
+      <div class="chips hfilter" id="e-filter" role="group" aria-label="依豆子看濃縮紀錄"></div>
+      <div class="chips hfilter" id="e-dfilter" role="group" aria-label="依飲品看濃縮紀錄" hidden></div>
+      <div class="chips hfilter" id="e-pfilter" role="group" aria-label="依拉花圖案看濃縮紀錄" hidden></div>
+      <div class="summary">
+        <div><span>總共</span><b class="num" id="e-s-all">0</b></div>
+        <div><span>這 7 天</span><b class="num" id="e-s-week">0</b></div>
+        <div><span>平均評分</span><b class="num" id="e-s-avg">–</b></div>
+      </div>
+      <div id="e-top"></div>
+      <div id="shot-list"></div>
+    </div>
+
+    <div class="epane" id="ep-gear">
+      <p class="hint">濃縮的器材跟手沖分開放。做濃縮時會直接列出來，依紀錄建議時也會參考。</p>
+      <div id="eg-list"></div>
+      <div class="card" id="eg-form">
+        <div class="label" style="margin-top:0" id="eg-form-t">新增濃縮器材</div>
+        <div class="chips" id="eg-kind"></div>
+        <div class="label">名稱</div><input type="text" id="eg-name" placeholder="例如：Bambino">
+        <div id="eg-grinder-box" hidden><div class="two">
+          <div><div class="label">刻度範圍</div><input type="text" id="eg-range" placeholder="例如：濃縮約 2.0–4.0"></div>
+          <div><div class="label">常用刻度</div><input type="text" id="eg-usual" placeholder="例如：3.0"></div>
+        </div></div>
+        <div class="label">備註</div><input type="text" id="eg-notes" placeholder="例如：58mm 雙份粉碗">
+        <div class="acts"><button type="button" class="primary" id="eg-save">加入</button><button type="button" class="ghost" id="eg-cancel" hidden>取消編輯</button></div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 豆子庫 -->
+  <section class="view" id="v-beans" aria-label="豆子庫">
+    <h2>豆子庫</h2>
+    <p class="hint" id="scan-tip" hidden></p>
+    <div id="bean-list"></div>
+    <h2 class="secth">器材與設定</h2>
+    <a class="card rowlink" href="#gear" id="to-gear"><b>手沖器材、配方範本、紀錄欄位</b><span class="sub">磨豆機、濾杯、濾紙、水；沖的時候照「上一杯 → 你設的常用 → 預設」帶入</span></a>
+    <h2 class="secth" id="data-h">你的紀錄：匯出與隱私</h2>
+    <div class="card" id="data-box">
+      <p class="sub" id="data-where"></p>
+      <ul class="plist">
+        <li><b>存在哪裡：</b>只寫進這支手機上這個 App 自己的資料區（IndexedDB）。沒有帳號，也沒有伺服器存你的紀錄。</li>
+        <li><b>會不會送出去：</b>不會。這頁設定成只能讀自己網址上的檔案，不能連到其他網址，所以紀錄和照片送不出去。第一次打開和程式更新時，只會從網頁空間下載這頁的程式。</li>
+        <li><b>拉花照片：</b>存之前在手機上縮小，重新存成一張新的 JPEG，原檔的拍攝地點等資料不會帶過去；跟紀錄存在同一個地方，可以在那杯的詳情單獨刪除。</li>
+        <li><b>沒有的功能：</b>離線版沒有掃描豆袋、依紀錄建議和查風味，這三個要連網路。豆子頁留言、店家 QR、匿名分享也沒有。</li>
+        <li><b>備份很重要：</b>刪掉主畫面上的圖示、在設定清除網站資料或換手機，紀錄就不會跟著走。請定期按「匯出 JSON」，把檔案存到「檔案」App 或電腦。</li>
+        <li><b>匯入、匯出與刪除：</b>「匯入 JSON」可以把舊頁或之前備份的紀錄搬進來；「刪除全部資料」要確認兩次。</li>
+      </ul>
+      <div class="acts"><button type="button" class="primary" id="ex-json">匯出 JSON（完整備份）</button><button type="button" id="ex-csv">匯出 CSV</button></div>
+      <p class="hint">JSON 是完整備份，包含豆子、手沖和濃縮紀錄、器材、配方和拉花照片。CSV 可以用 Numbers 或 Excel 打開，但不含照片，不能拿來搬資料。</p>
+      <p class="sub" id="bk-last"></p>
+      <div class="acts"><button type="button" id="im-json">匯入 JSON</button></div>
+      <input type="file" id="im-file" accept="application/json,.json" hidden>
+      <p class="hint">匯入會跟這支手機上已有的紀錄合併：同一筆紀錄用檔案裡的版本，其他都保留。匯入前會先告訴你檔案裡有幾筆。</p>
+      <p class="sub" id="im-result" role="status"></p>
+      <div class="acts"><button type="button" class="ghost danger" id="del-all">刪除全部資料</button></div>
+      <p class="hint">離線版 2026-12-18a</p>
+    </div>
+  </section>
+
+  <!-- 歷史 -->
+  <section class="view" id="v-history" aria-label="紀錄">
+    <h2>紀錄</h2>
+    <div class="card" id="bk-tip" hidden><p id="bk-tip-t" style="margin:0 0 8px"></p><div class="acts" style="margin:0"><button type="button" class="primary" id="bk-now">現在匯出備份</button></div></div>
+    <p class="hint" id="hist-esp-row">手沖紀錄依豆子排在下面。<button type="button" class="linkish" id="hist-esp">看濃縮・拉花紀錄</button></p>
+    <input type="search" id="hist-q" class="hsearch" placeholder="搜尋豆子、烘豆商、風味、備註" aria-label="搜尋手沖紀錄">
+    <div class="chips hfilter" id="hist-f2" role="group" aria-label="篩選紀錄"></div>
+    <div class="chips hfilter" id="hist-filter" role="group" aria-label="依豆子看紀錄"></div>
+    <div class="summary" id="hist-sum">
+      <div><span>總共</span><b class="num" id="s-all">0</b></div>
+      <div><span>這 7 天</span><b class="num" id="s-week">0</b></div>
+      <div><span>平均評分</span><b class="num" id="s-avg">–</b></div>
+    </div>
+    <div id="hist-top"></div>
+    <div id="brew-list"></div>
+  </section>
+
+  <!-- 我的器材 -->
+  <section class="view" id="v-gear" aria-label="器材與設定">
+    <p class="backrow"><a href="#beans" class="linkish">‹ 回豆子</a></p>
+    <h2>器材與設定</h2>
+    <p class="hint">手沖的器材、配方範本和紀錄欄位都在這裡。濃縮的器材在「下一杯」切到「濃縮・拉花」後的「濃縮器材」。</p>
+    <h2 class="secth">我的配方範本</h2>
+    <div id="tpl-list"></div>
+    <h2 class="secth">器材</h2>
+    <p class="hint">沖煮時會直接列出來，依紀錄建議時也會參考這些資料。</p>
+    <div id="gear-list"></div>
+    <h2 class="secth" id="fields-h">紀錄欄位</h2>
+    <p class="hint">第 4 步「沖煮參數」要顯示哪些欄位。用不到的可以隱藏，也可以自己加。</p>
+    <div id="field-list"></div>
+    <div class="card">
+      <div class="label" style="margin-top:0">新增欄位</div>
+      <input type="text" id="nf-name" placeholder="例如：杯測分數、悶蒸有沒有膨脹">
+      <div class="label">欄位類型</div><div class="chips" id="nf-type"></div>
+      <div id="nf-opt-box" hidden><div class="label">選項（用逗號分開）</div><input type="text" id="nf-opts" placeholder="例如：好,普通,不好"></div>
+      <div class="acts"><button type="button" class="primary" id="nf-add">加這個欄位</button></div>
+    </div>
+  </section>
+
+  <p class="store-note" id="store-note">載入你的紀錄中…</p>
+</main>
+
+<div class="actbar" id="actbar"><div class="evts dock" id="evts" role="group" aria-label="計時中的操作" hidden></div><div class="in" id="actbar-in"></div></div>
+
+<nav class="tabs" aria-label="分頁">
+  <a href="#brew" data-v="brew"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14l-5 8h-4z"/><path d="M10 14v2h4v-2"/><path d="M7 20h10"/><path d="M12 3v1"/></svg><span>下一杯</span></a>
+  <a href="#history" data-v="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h11M8 12h11M8 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg><span>紀錄</span></a>
+  <a href="#beans" data-v="beans"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="6.5" ry="8.5" transform="rotate(30 12 12)"/><path d="M8.5 17.5c2-3 1-6 3-8.5s5-2 5-2"/></svg><span>豆子</span></a>
+</nav>
+
+<input type="file" id="photo" accept="image/*" hidden>
+<input type="file" id="a-file" accept="image/*" hidden>
+
+<dialog id="bean-dlg" aria-labelledby="bean-dlg-t">
+  <form id="bean-form" method="dialog">
+    <div class="sheet">
+      <h3 id="bean-dlg-t">新增豆子</h3>
+      <div class="scanstate" id="scan-s" role="status" hidden></div>
+      <div class="label">名稱（完整名稱，照包裝寫）</div><input type="text" id="b-name" required placeholder="例如：衣索比亞 耶加雪菲 G1">
+      <div class="label">短名（首頁和紀錄顯示這個，選填）</div><input type="text" id="b-short" maxlength="20" placeholder="不填會自動取前面幾個字">
+      <label class="cmp-all"><input type="checkbox" id="b-check"> 名稱待確認（包裝字看不清楚時勾）</label>
+      <div class="label">烘焙程度</div><div class="chips" data-bkey="roast"></div>
+      <div class="label">處理法</div><div class="chips" data-bkey="process"></div>
+      <p class="hint">不確定可以選「不知道」或不選，不選就存成未填。</p>
+      <div class="label">烘焙日期（選填）</div><input type="date" id="b-date">
+      <div class="label">剩下幾克（選填，每存一杯會自動扣掉粉量）</div><input type="number" id="b-left" inputmode="decimal" min="0" step="1" placeholder="例如：200">
+      <p class="hint">知道烘焙日期，紀錄會算出烘焙後第幾天，看得出同一包豆子的味道變化。</p>
+      <details id="b-more">
+        <summary>更多資料：烘豆商、風味、產區（選填）</summary>
+        <div class="label">烘豆商</div><input type="text" id="b-roaster">
+        <div class="label">風味描述</div><textarea id="b-notes" rows="2" placeholder="例如：柑橘、茉莉、紅茶"></textarea>
+        <div id="b-ref"></div>
+        <div class="tools" id="b-look-box" hidden><button type="button" id="b-look">查這支豆子的風味</button></div>
+        <div class="label">沖煮時想要的風味</div><div class="chips" data-bkey="flavor"></div>
+        <div class="label">產區</div><input type="text" id="b-origin" placeholder="例如：衣索比亞 耶加雪菲">
+        <div class="two">
+          <div><div class="label">莊園／處理廠</div><input type="text" id="b-farm"></div>
+          <div><div class="label">品種</div><input type="text" id="b-variety" placeholder="例如：原生種"></div>
+        </div>
+        <div class="label">海拔</div><input type="text" id="b-alt" placeholder="例如：1900–2100 m">
+      </details>
+      <div style="height:16px"></div>
+    </div>
+    <div class="sheet-btns"><button type="button" class="ghost" id="b-cancel">取消</button><button type="submit" class="primary" id="b-save">儲存</button></div>
+  </form>
+</dialog>
+
+<dialog id="gear-dlg" aria-labelledby="gear-dlg-t">
+  <form id="gear-form" method="dialog">
+    <div class="sheet">
+      <h3 id="gear-dlg-t">新增器材</h3>
+      <div class="label">種類</div><div class="chips" id="gk-chips"></div>
+      <div class="label">名稱</div><input type="text" id="gr-name" required>
+      <div data-for="dripper">
+        <div class="label">濾杯形狀</div><div class="chips" id="gt-chips"></div>
+        <div data-plan>
+          <div class="label">注水分段</div><div class="chips" id="gp-chips"></div>
+        </div>
+        <div class="label">開關／Switch 底座</div><div class="chips" id="gs-chips"></div>
+        <div class="label">平常的總時間（選填，留空就依烘焙度和風味自動算）</div><input type="text" id="gr-total" inputmode="decimal" placeholder="例如 2:45">
+      </div>
+      <div data-for="filter">
+        <div class="label">流速</div><div class="chips" id="gf-chips"></div>
+      </div>
+      <div data-for="grinder" class="two">
+        <div><div class="label">刻度範圍</div><input type="text" id="gr-range" placeholder="例如：0–40 格"></div>
+        <div><div class="label">常用刻度</div><input type="text" id="gr-usual" placeholder="例如：24"></div>
+      </div>
+      <div class="label">備註（選填）</div><textarea id="gr-notes" rows="2"></textarea>
+      <div style="height:16px"></div>
+    </div>
+    <div class="sheet-btns"><button type="button" class="ghost" id="gr-cancel">取消</button><button type="submit" class="primary" id="gr-save">儲存</button></div>
+  </form>
+</dialog>
+
+<dialog id="steps-dlg" aria-labelledby="steps-dlg-t">
+  <form id="steps-form" method="dialog">
+    <div class="sheet">
+      <h3 id="steps-dlg-t">自己調整注水分段</h3>
+      <p class="hint">每段填開始時間和這段要倒的水量。之後改粉量或水量，每段水量會照比例跟著變。</p>
+      <div class="colhead g3h"><span>開始</span><span>名稱</span><span>這段 g</span></div>
+      <div id="srows"></div>
+      <div class="tools"><button type="button" id="s-add">＋ 加一段</button></div>
+      <div class="label">完成時間</div><input type="text" id="s-total" inputmode="decimal" placeholder="例如 3:00 或 300">
+      <p class="hint" id="s-sum"></p>
+      <div style="height:16px"></div>
+    </div>
+    <div class="sheet-btns"><button type="button" class="ghost" id="s-cancel">取消</button><button type="submit" class="primary">套用</button></div>
+  </form>
+</dialog>
+
+<dialog id="tpl-dlg" aria-labelledby="tpl-dlg-t">
+  <form id="tpl-form" method="dialog">
+    <div class="sheet">
+      <h3 id="tpl-dlg-t">存成我的配方</h3>
+      <p class="hint" id="tpl-sum"></p>
+      <div class="label">名稱</div><input type="text" id="tpl-name" required placeholder="例如：V60 淺焙 甜感">
+      <div style="height:16px"></div>
+    </div>
+    <div class="sheet-btns"><button type="button" class="ghost" id="tpl-cancel">取消</button><button type="submit" class="primary">儲存</button></div>
+  </form>
+</dialog>
+
+<dialog id="curve-dlg" aria-labelledby="curve-t">
+  <div class="sheet">
+    <h3 id="curve-t">風味曲線</h3>
+    <p class="hint" id="curve-sub"></p>
+    <div class="eseg" role="tablist" aria-label="手沖或濃縮" id="curve-seg"><button type="button" role="tab" data-cv="pour">手沖</button><button type="button" role="tab" data-cv="esp">濃縮</button></div>
+    <div id="curve-body"></div>
+  </div>
+  <div class="sheet-btns"><button type="button" class="primary" id="curve-close">關閉</button></div>
+</dialog>
+<dialog id="ex-dlg" aria-labelledby="ex-t">
+  <div class="sheet">
+    <h3 id="ex-t">範例紀錄 <span class="tag">範例</span></h3>
+    <p class="hint">這是虛構的範例，只是讓你看紀錄長什麼樣子。唯讀，不會存進你的紀錄。</p>
+    <div id="ex-body"></div>
+  </div>
+  <div class="sheet-btns"><button type="button" class="primary" id="ex-close">關閉</button></div>
+</dialog>
+<dialog id="onb-dlg" aria-labelledby="onb-t">
+  <div class="sheet">
+    <h3 id="onb-t">你平常用什麼器材？</h3>
+    <p class="hint">選了之後，研磨和注水的建議會照你的器材算。不確定可以先跳過，之後在「手沖自訂」隨時能改。</p>
+    <div class="label">濾杯</div><div class="chips" id="onb-drip"></div>
+    <p class="hint" id="onb-drip-h"></p>
+    <div class="label">磨豆機</div><div class="chips" id="onb-grind"></div>
+    <div id="onb-other" hidden><input type="text" id="onb-gname" maxlength="40" placeholder="例如：Kinu M47" aria-label="磨豆機名稱"></div>
+    <div style="height:16px"></div>
+  </div>
+  <div class="sheet-btns"><button type="button" class="ghost" id="onb-skip">跳過</button><button type="button" class="primary" id="onb-ok">好了</button></div>
+</dialog>
+<dialog id="rd-dlg" aria-labelledby="rd-t">
+  <div class="sheet">
+    <h3 id="rd-t">這杯的紀錄</h3>
+    <div class="card" id="rd-body"></div>
+    <div class="acts" id="rd-acts"></div>
+  </div>
+  <div class="sheet-btns"><button type="button" class="ghost" id="rd-close">關閉</button></div>
+</dialog>
+<dialog id="ed-dlg" aria-labelledby="ed-t">
+  <div class="sheet">
+    <h3 id="ed-t">編輯這杯</h3>
+    <div id="ed-body"></div>
+  </div>
+  <div class="sheet-btns"><button type="button" class="ghost" id="ed-cancel">取消</button><button type="button" class="primary" id="ed-save">儲存</button></div>
+</dialog>
+<dialog id="sd-dlg" aria-labelledby="sd-t">
+  <div class="sheet">
+    <h3 id="sd-t">這杯濃縮的紀錄</h3>
+    <div class="card" id="sd-body"></div>
+    <div class="acts" id="sd-acts"></div>
+  </div>
+  <div class="sheet-btns"><button type="button" class="ghost" id="sd-close">關閉</button></div>
+</dialog>
+<dialog id="cmp-dlg" aria-labelledby="cmp-t">
+  <div class="sheet">
+    <h3 id="cmp-t">兩杯比較</h3>
+    <p class="hint" id="cmp-sum"></p>
+    <div id="cmp-body"></div>
+    <label class="cmp-all"><input type="checkbox" id="cmp-all"> 也顯示相同的項目</label>
+    <div style="height:12px"></div>
+  </div>
+  <div class="sheet-btns"><button type="button" class="ghost" id="cmp-close">關閉</button><button type="button" class="primary" id="cmp-use">用較好的那杯再沖</button></div>
+</dialog>
+<dialog id="confirm-dlg" aria-labelledby="confirm-t">
+  <div class="sheet"><h3 id="confirm-t">確定刪除？</h3><p class="hint" id="confirm-m"></p></div>
+  <div class="sheet-btns"><button class="ghost" id="c-no">取消</button><button class="primary" id="c-yes">刪除</button></div>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
