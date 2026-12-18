@@ -124,10 +124,21 @@ function sensTags(r) {
 const sensText = r => { const { s, legacy, tag } = sensOf(r), q = qtagsOf(r); return (q.length ? "你點了：" + q.join("、") + (DIMS.some(([k]) => s[k] && !tag[k]) ? "；" : "") : "") + DIMS.filter(([k]) => s[k] && !tag[k]).map(([k, n]) => `${n} ${s[k]}（${dimWord(k, s[k])}）`).join("、") + (legacy ? "（舊版三段換算）" : ""); };
 
 // 水流自我評語：快速存只問前兩項
-const WF = [["size", "水流大小", ["細", "中", "粗"]], ["stab", "穩定度", ["穩", "忽大忽小", "斷流"]], ["method", "注水方式", ["螺旋", "中心", "繞圈不穩", "其他"]], ["bed", "粉床", ["平整", "凹洞", "靠邊", "浮粉多"]], ["height", "注水高度", ["低", "中", "高"]]];
-const wfHTML = (sel, attr, keys) => WF.filter(([k]) => keys.includes(k)).map(([k, n, opts]) => `<div class="trow wrow"><span>${n}</span><div class="seg" role="group" aria-label="${n}" style="--n:${opts.length}">${opts.map(o => `<button type="button" ${attr}="${k}" data-v="${esc(o)}" aria-pressed="${sel[k] === o}">${esc(o)}</button>`).join("")}</div></div>`).join("");
-const wfOf = r => r?.wf && typeof r.wf === "object" ? Object.fromEntries(WF.filter(([k, , o]) => o.includes(r.wf[k])).map(([k]) => [k, r.wf[k]])) : {};
-const wfText = r => { const w = wfOf(r); return WF.filter(([k]) => w[k]).map(([k, n]) => n + " " + w[k]).join(" · "); };
+const WF = [["size", "水流大小", ["細", "中", "粗"]], ["stab", "穩定度", ["穩", "忽大忽小", "斷流"]], ["method", "注水方式", ["中心", "小繞圈", "螺旋", "繞到邊", "繞圈不穩", "其他"]], ["bed", "粉床", ["平整", "凹洞", "靠邊", "浮粉多"]], ["height", "注水高度", ["低", "中", "高"]]];
+// 注水方式和粉床可以選好幾個：舊紀錄的一個字照樣讀；只選一個時還是存成一個字，選兩個以上存成清單
+const WFM = ["method", "bed"];
+const wfHas = (w, k, o) => Array.isArray(w[k]) ? w[k].includes(o) : w[k] === o;
+const wfStr = v => Array.isArray(v) ? v.join("、") : (v || "");
+const wfSave = w => { const o = {}; Object.entries(w || {}).forEach(([k, v]) => { if (Array.isArray(v)) { if (v.length) o[k] = v.length === 1 ? v[0] : [...v]; } else if (v) o[k] = v; }); return o; };
+const wfHTML = (sel, attr, keys) => WF.filter(([k]) => keys.includes(k)).map(([k, n, opts]) => WFM.includes(k)
+  ? `<div class="trow wrow"><span>${n}<small>可以選好幾個</small></span><div class="chips" role="group" aria-label="${n}（可以選好幾個）">${opts.map(o => `<button type="button" class="chip" ${attr}="${k}" data-v="${esc(o)}" aria-pressed="${wfHas(sel, k, o)}">${esc(o)}</button>`).join("")}</div></div>`
+  : `<div class="trow wrow"><span>${n}</span><div class="seg" role="group" aria-label="${n}" style="--n:${opts.length}">${opts.map(o => `<button type="button" ${attr}="${k}" data-v="${esc(o)}" aria-pressed="${sel[k] === o}">${esc(o)}</button>`).join("")}</div></div>`).join("");
+const wfOf = r => {
+  const w = r?.wf && typeof r.wf === "object" ? r.wf : null, o = {}; if (!w) return o;
+  WF.forEach(([k, , opts]) => { if (WFM.includes(k)) { const a = Array.isArray(w[k]) ? w[k] : [w[k]], v = opts.filter(x => a.includes(x)); if (v.length) o[k] = v; } else if (opts.includes(w[k])) o[k] = w[k]; });
+  return o;
+};
+const wfText = r => { const w = wfOf(r); return WF.filter(([k]) => w[k]).map(([k, n]) => n + " " + wfStr(w[k])).join(" · "); };
 const AGAIN = [["yes", "會"], ["no", "不會"], ["maybe", "不確定"]];
 // 資料格式版本與預留欄位：豆子頁留言、A+B（豆子來源、店家 QR、匿名上傳）這版都不做功能、也不會上傳。
 // 先把欄位定好，之後真的要做時舊資料不用改寫。
@@ -187,7 +198,8 @@ function planNext(r) {
   const qt = qtagsOf(r), astr = qt.includes("太澀");
   if (!Object.keys(s).length && !Object.keys(w).length && !astr) { p.none = true; p.why.push(qt.includes("說不上來") ? "你選了「說不上來」，先照同樣參數再沖一次；下一杯喝的時候和這杯比，哪裡不一樣就點哪個" : "這杯沒有記味道和水流，資料不足，先照同樣參數再沖一次"); p.conf = "低"; return p; }
   const A = s.acid || 0, S = s.sweet || 0, B = s.body || 0, Bi = s.bitter || 0, Af = s.after || 0, C = s.clean || 0;
-  const wob = w.stab === "忽大忽小" || w.stab === "斷流" || w.method === "繞圈不穩", hiPour = w.height === "高", badBed = w.bed === "凹洞" || w.bed === "靠邊";
+  const stabBad = w.stab === "忽大忽小" || w.stab === "斷流", wob = stabBad || (w.method || []).includes("繞圈不穩"), hiPour = w.height === "高";
+  const badBedL = (w.bed || []).filter(x => x === "凹洞" || x === "靠邊"), badBed = badBedL.length > 0, wobW = stabBad ? w.stab : "繞圈不穩";
   const wantBody = /(body|醇厚|厚|稠)/i.test(note) && /(再|更|多|不夠|太薄|薄|厚一點)/.test(note);
   const sc = k => tag[k] ? `你點了「${tag[k]}」` : `${dimName(k)} ${s[k]}（${dimWord(k, s[k])}${legacy ? "，舊版三段換算" : ""}）`;
   const g = dir => ({ k: "grind", d: { grind: dir }, text: "磨" + grindAdj(dir, r, true) });
@@ -196,7 +208,7 @@ function planNext(r) {
   const pour = () => ({ k: "pour", text: "放慢水流、" + (hiPour ? "降低注水高度、" : "") + "水柱保持穩定不斷流" });
   const bed = () => ({ k: "bed", text: "注水繞圈要均勻，最後輕晃濾杯讓粉床平整" });
   let first = null; const also = [];
-  if (C && C <= 2 && (badBed || wob)) { first = badBed ? bed() : pour(); p.why.push(sc("clean") + (badBed ? "，粉床" + w.bed : "，水流" + (w.stab || w.method))); p.effect.push("味道比較乾淨、比較不雜"); if (badBed && wob) also.push(pour()); p.dont.push("研磨先不要動，先把注水和粉床做穩再看"); }
+  if (C && C <= 2 && (badBed || wob)) { first = badBed ? bed() : pour(); p.why.push(sc("clean") + (badBed ? "，粉床" + badBedL.join("、") : "，水流" + wobW)); p.effect.push("味道比較乾淨、比較不雜"); if (badBed && wob) also.push(pour()); p.dont.push("研磨先不要動，先把注水和粉床做穩再看"); }
   else if (A >= 4 && (Bi >= 4 || astr)) { first = wob ? pour() : bed(); p.why.push(sc("acid"), Bi >= 4 ? sc("bitter") : "你點了「太澀」", Bi >= 4 ? "又酸又苦通常是萃取不均勻，有的粉沖太多、有的沒沖到" : "又酸又澀通常是萃取不均勻，有的粉沖太多、有的沒沖到"); p.effect.push(Bi >= 4 ? "酸和苦都會比較收斂" : "酸和澀都會比較收斂"); p.dont.push("研磨和水溫先不要動"); }
   else if (A >= 4 || (S && S <= 2 && Bi < 4)) {
     first = g(-1); p.why.push(...[A >= 4 && sc("acid"), S && S <= 2 && sc("sweet")].filter(Boolean)); p.why.push("酸太明顯、甜不夠，多半是萃取不足");
@@ -209,13 +221,16 @@ function planNext(r) {
     first = ra(-0.5); p.why.push(B && B <= 2 ? sc("body") : "醇厚的分數是剛好，但你的備註想要更厚"); p.effect.push("口感厚一點、味道濃一點，苦味可能也會多一點");
   } else if (B >= 4 && Bi < 4) { first = ra(0.5); p.why.push(sc("body")); p.effect.push("口感輕一點、比較清爽"); }
   else if (A && A <= 2 && Bi < 4) { first = tp(1); p.why.push(sc("acid")); p.effect.push("明亮的酸質比較容易出來"); }
-  else if (wob || badBed) { first = badBed ? bed() : pour(); p.why.push("味道都在剛好附近，水流" + (w.stab || w.method || w.bed) + "可以先修正"); p.effect.push("下一杯比較容易重現同樣的味道"); }
+  else if (wob || badBed) { first = badBed ? bed() : pour(); p.why.push("味道都在剛好附近，" + (badBed ? "粉床" + badBedL.join("、") : "水流" + wobW) + "可以先修正"); p.effect.push("下一杯比較容易重現同樣的味道"); }
   // 備註想更厚，但已經先處理別的：小幅提高醇厚當作可一起改，並標示來源是備註
   if (wantBody && first && first.k !== "ratio" && !(B >= 4)) also.push({ ...ra(-0.5), why: `你的備註「${note.slice(0, 30)}」想要更厚；醇厚分數沒改，這只是參考備註` });
   if (wantBody) p.why.push(`備註「${note.slice(0, 30)}」（來源：備註，不會改分數）`);
-  if (first && first.k !== "pour" && first.k !== "bed" && (wob || hiPour) && !also.some(x => x.k === "pour")) also.push({ ...pour(), why: "水流" + (w.stab || "") + (hiPour ? "、注水高度偏高" : "") + "，同時修正可以讓味道比較穩" });
+  if (first && first.k !== "pour" && first.k !== "bed" && (wob || hiPour) && !also.some(x => x.k === "pour")) also.push({ ...pour(), why: "水流" + (wob ? wobW : "") + (hiPour ? "、注水高度偏高" : "") + "，同時修正可以讓味道比較穩" });
   if (!first) { p.keep = true; p.why.push((r.stars || 0) >= 4 || Object.values(s).every(v => v === 3) ? "這杯很平衡，下次照同樣配方就好" : "沒有明顯要改的地方，下次照同樣配方就好"); p.conf = n >= 3 ? "中" : "低"; return p; }
-  p.first = first; p.also = also.slice(0, 2);
+  // 這支豆子有記味道的杯數還不到 3 杯：一次只改一個數字，注水手法的提醒照樣可以一起列（不用改數字）
+  const few = n < 3, tech = x => x.k === "pour" || x.k === "bed";
+  p.first = first; p.also = (few ? also.filter(tech) : also).slice(0, few ? 1 : 2);
+  if (few && also.some(x => !tech(x))) p.dont.push(`這支豆子才記了 ${n} 杯，一次只改一個數字，比較看得出差別`);
   [first, ...p.also].forEach(x => Object.entries(x.d || {}).forEach(([k, v]) => p.d[k] += v));
   p.d1 = { grind: 0, temp: 0, time: 0, ratio: 0, ...(first.d || {}) };
   const moved = new Set([first, ...p.also].map(x => x.k));
@@ -225,7 +240,7 @@ function planNext(r) {
   return p;
 }
 const chgN = p => p && p.first ? 1 + p.also.length : 0;
-const planOf = r => r ? (r.plan && r.plan.v === 2 ? r.plan : planNext(r)) : null;
+const planOf = r => r ? (r.plan && r.plan.v === 3 ? r.plan : planNext(r)) : null; // 舊規則（v2）算的建議照新規則重算
 const planSum = p => !p ? "" : p.none ? "資料不足，先照同樣參數再沖" : p.keep ? "照同樣配方" : "先" + p.first.text.replace(/^磨/, "磨") + (p.also.length ? "；可同時" + p.also.map(x => x.text.split("（")[0]).join("、") : "");
 const KEFF = { grind: d => d < 0 ? "甜感提高、酸收斂" : "苦澀減少", temp: d => d > 0 ? "香氣和酸質比較出得來" : "苦澀減少", ratio: d => d < 0 ? "口感厚一點、味道濃一點" : "口感輕一點、比較清爽", pour: () => "味道比較穩、比較乾淨", bed: () => "萃取比較均勻" };
 const effOf = x => x.eff || (KEFF[x.k] ? KEFF[x.k](Object.values(x.d || {})[0] || 0) : "");
@@ -296,7 +311,7 @@ function grindAdj(half, c, target) { // half：半格數，負數＝更細
   if (!half) return "";
   const fine = half < 0, n = Math.abs(half);
   if (c && isKU(c.grinder)) {
-    const k = n * 5, base = target ? kuParse(c.grindSet) : null;
+    const k = n * 2, base = target ? kuParse(c.grindSet) : null; // 手沖一次 2 小格（0.2），原本 5 小格
     return kuAdj(fine, k, base);
   }
   return (fine ? "細" : "粗") + (n >= 2 ? "一格" : "半格");
@@ -1324,7 +1339,7 @@ $("#ed-save").addEventListener("click", async () => {
   const r = { ...r0, stars: ed.stars, note: ed.note.trim().slice(0, 1000), edited: Date.now() };
   if (!ed.sensLegacy) { r.sens = { ...ed.sens }; r.sv = SV; r.taste = tasteFromSens(ed.sens); }
   if (ed.flv.length) r.flv = ed.flv.slice(); else delete r.flv;
-  if (Object.keys(ed.wf).length) r.wf = { ...ed.wf }; else delete r.wf;
+  if (Object.keys(wfSave(ed.wf)).length) r.wf = wfSave(ed.wf); else delete r.wf;
   if (ed.again) r.again = ed.again; else delete r.again;
   if (ed.wfNote) r.wfNote = ed.wfNote; else delete r.wfNote;
   const newLog = cleanLog(ed.log);
@@ -1332,7 +1347,7 @@ $("#ed-save").addEventListener("click", async () => {
   const sw = segsOf(ed.log).water; if (sw && sw !== r0.water) { r.waterPlan = r0.waterPlan || r0.water; r.water = sw; }
   const v = parseSecs(ed.secs), dn = ed.log.find(x => x.k === "done");
   if (v) { r.secs = v; r.secsOv = !!(dn && dn.t !== v); } r.drawdown = dn ? dn.t : r0.drawdown || 0;
-  delete r.plan; const p = planNext(r); r.plan = { ...p, v: 2 }; r.next = planSum(p);
+  delete r.plan; const p = planNext(r); r.plan = { ...p, v: 3 }; r.next = planSum(p);
   try { await putBrew(r); $("#ed-dlg").close(); ed = null; renderAll(); openBrewDetail(r.id); toast("已更新，下一杯建議也跟著更新"); } catch { toast("沒存成功，請再按一次"); }
 });
 function renderGearPicks() {
@@ -2057,7 +2072,7 @@ function applyBrew(r, d, text) {
   cur.grindStep = clamp((r.grindStep || 0) + (d.grind || 0), -2, 2);
   // K-Ultra 有明確刻度時，直接把刻度改成建議的新刻度，記錄時也會自動帶入
   const kb = isKU(cur.grinder) ? kuParse(cur.grindSet) : null;
-  if (kb != null && d.grind) { cur.grindSet = kuFmt(clamp(kb + clamp(Math.round(d.grind), -2, 2) * 5, 0, 999)); cur.grindStep = clamp(cur.grindStep - clamp(Math.round(d.grind), -2, 2), -2, 2); }
+  if (kb != null && d.grind) { cur.grindSet = kuFmt(clamp(kb + clamp(Math.round(d.grind), -2, 2) * 2, 0, 999)); cur.grindStep = clamp(cur.grindStep - clamp(Math.round(d.grind), -2, 2), -2, 2); }
   cur.adv = text || ""; cur.advT = "";
   aiRecipe = null;
   renderChips(); renderRecipe(); renderPicks(); renderBeanLine(); rememberLast();
@@ -2351,7 +2366,12 @@ function tasteClick(b, st, rerender) {
   if (b.hasAttribute("data-flv-add")) { const inp = b.parentElement.querySelector("[data-flv-own]"), v = (inp?.value || "").trim().slice(0, 20); if (v && !st.flv.includes(v)) st.flv = flvToggle(st.flv, v); if (inp) inp.value = ""; return rerender(), true; }
   if (b.hasAttribute("data-flv")) { st.flv = flvToggle(st.flv, b.dataset.flv); return rerender(), true; }
   if (b.dataset.sv) { const k = b.dataset.sv, v = +b.dataset.v; if (st.sens[k] === v) delete st.sens[k]; else st.sens[k] = v; return rerender(), true; }
-  if (b.dataset.wf) { const k = b.dataset.wf; if (st.wf[k] === b.dataset.v) delete st.wf[k]; else st.wf[k] = b.dataset.v; return rerender(), true; }
+  if (b.dataset.wf) {
+    const k = b.dataset.wf, v = b.dataset.v;
+    if (WFM.includes(k)) { const a = Array.isArray(st.wf[k]) ? st.wf[k] : st.wf[k] ? [st.wf[k]] : [], n = a.includes(v) ? a.filter(x => x !== v) : (WF.find(x => x[0] === k) || [, , []])[2].filter(o => o === v || a.includes(o)); if (n.length) st.wf[k] = n; else delete st.wf[k]; }
+    else if (st.wf[k] === v) delete st.wf[k]; else st.wf[k] = v;
+    return rerender(), true;
+  }
   if (b.dataset.ag) { st.again = st.again === b.dataset.ag ? "" : b.dataset.ag; return rerender(), true; }
   if (b.dataset.s) { st.stars = +b.dataset.s === st.stars ? 0 : +b.dataset.s; return rerender(), true; }
   return false;
@@ -2382,7 +2402,7 @@ async function saveBrew() {
     custom: R.custom ? R.steps.filter(x => !x.end).map(x => ({ t: x.t, name: x.name, cum: x.cum })) : null,
     sens: { ...sens }, sv: SV, taste: tasteFromSens(sens), stars, note: $("#note").value.trim().slice(0, 1000), lv: 2 };
   if (flv.length) r.flv = flv.slice();
-  if (Object.keys(wf).length) r.wf = { ...wf };
+  if (Object.keys(wfSave(wf)).length) r.wf = wfSave(wf);
   if (again) r.again = again;
   if (qtags.length) r.qtags = qtags.slice();
   const sw = segsOf(blog).water; if (sw && sw !== r.water) { r.waterPlan = r.water; r.water = sw; }
@@ -2397,7 +2417,7 @@ async function saveBrew() {
   const eyv = eyOf(r.tds, r.bev, r.dose, r.water); if (eyv) { r.ey = eyv.ey; r.eyEst = eyv.est; }
   r.extra = fcfg().custom.filter(f => !fcfg().hidden.includes(f.id) && String(rec[f.id] ?? "").trim()).map(f => ({ id: f.id, name: f.name, value: String(rec[f.id]).trim().slice(0, 120) }));
   r.log = cleanLog(blog);
-  const p = planNext(r); r.plan = { ...p, v: 2 }; r.next = planSum(p);
+  const p = planNext(r); r.plan = { ...p, v: 3 }; r.next = planSum(p);
   const ug = b ? usedOf(b, r.dose) : 0; if (ug) r.usedG = ug;
   $("#a-save") && ($("#a-save").disabled = true);
   try {
@@ -3100,7 +3120,7 @@ function exportCSV() {
     "烘豆商", "烘焙日期", "風味描述", "產區",
     "飲品", "奶的種類", "奶量 ml", "打發後溫度 °C", "打發時間 秒", "奶泡質地", "口感", "奶的品牌", "起始奶溫 °C", "鋼杯容量 ml", "打發手法", "奶泡備註", "拉花圖案", "拉花完成度", "拉花問題", "拉花備註", "拉花照片",
     "注水段落", ...DIMS.map(([, n]) => n + "（1–5）"), "分數版本", ...WF.map(([, n]) => n), "再沖意願", "先改", "可一起改", "先不要改", "信心", "補登", "手動覆寫總時間", "準備頁水量 g", "原始舊紀錄"];
-  const ext = (x, brew) => { const { s, legacy } = sensOf(x), w = wfOf(x), p = brew ? planOf(x) : null; return [segLines(logOf(x)).join("；"), ...DIMS.map(([k]) => s[k] || ""), Object.keys(s).length ? (legacy ? "legacy" : "v" + (x.sv || 2)) : "", ...WF.map(([k]) => w[k] || ""), (AGAIN.find(a => a[0] === x.again) || [, ""])[1], p?.first?.text || "", (p?.also || []).map(y => y.text).join("；"), (p?.dont || []).join("；"), p && !p.none ? p.conf : "", x.manual ? "是" : "", x.secsOv ? "是" : "", x.waterPlan || "", x.logRaw ? JSON.stringify(x.logRaw) : ""]; };
+  const ext = (x, brew) => { const { s, legacy } = sensOf(x), w = wfOf(x), p = brew ? planOf(x) : null; return [segLines(logOf(x)).join("；"), ...DIMS.map(([k]) => s[k] || ""), Object.keys(s).length ? (legacy ? "legacy" : "v" + (x.sv || 2)) : "", ...WF.map(([k]) => wfStr(w[k])), (AGAIN.find(a => a[0] === x.again) || [, ""])[1], p?.first?.text || "", (p?.also || []).map(y => y.text).join("；"), (p?.dont || []).join("；"), p && !p.none ? p.conf : "", x.manual ? "是" : "", x.secsOv ? "是" : "", x.waterPlan || "", x.logRaw ? JSON.stringify(x.logRaw) : ""]; };
   const pad = (a, n) => a.concat(Array(Math.max(0, n - a.length)).fill(""));
   const mc = x => { const M = x.milk || {}, A = x.art || {}; return [nm(DRINKS, x.drink), nm(MTYPES, M.type), M.ml || "", M.temp || "", M.secs || "", nm(MTEX, M.texture), nm(MFEEL, M.feel), M.brand || "", M.startTemp || "", M.pitcher || "", M.tech || "", M.note || "", nm(APATS, A.pattern), A.score || "", (A.issues || []).join("、"), A.note || "", A.photo ? "有" : ""]; };
   const tl = (log, f) => (log || []).map(x => f(x.t) + " " + logName(x) + (scaleTxt(x) ? " " + scaleTxt(x) : "") + (x.note ? "（" + x.note + "）" : "")).join("；");
