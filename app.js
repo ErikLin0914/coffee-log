@@ -704,7 +704,7 @@ function renderPicks() {
   const card = b => {
     const st = beanStats(b.id), days = daysSince(b.roastDate);
     return `<button type="button" class="pick" data-pick="${esc(b.id)}" aria-pressed="${homeBid() === b.id}"><span class="name">${esc(bShort(b))}</span>` +
-      `<span class="sub">${[bTbd(b) && "名稱待確認", b.roaster, restText(days), st.n ? `沖過 ${st.n} 杯${st.avg ? " · 平均 " + st.avg.toFixed(1) + " 星" : ""}` : ""].filter(Boolean).map(esc).join(" · ")}</span></button>`;
+      `<span class="sub">${[bTbd(b) && "名稱待確認", b.roaster, restText(days), st.n ? `沖過 ${st.n} 杯${st.avg ? " · 平均 " + st.avg.toFixed(1) + "\u00a0星" : ""}` : ""].filter(Boolean).map(esc).join(" · ")}</span></button>`;
   };
   $("#bean-picks").innerHTML = list.map(card).join("") +
     `<button type="button" class="pick" data-pick="" aria-pressed="${!homeBid()}"><span class="name">不選豆子，直接沖</span><span class="sub">之後也可以再建檔</span></button>` +
@@ -918,8 +918,8 @@ function renderHomeEntries() {
   const needC = bid ? `同一支豆子再記 ${Math.max(1, 2 - same.length)} 杯，就能兩杯並排比較` : "先選豆子，同一支豆子記到 2 杯就能比較";
   el.innerHTML = `<div class="hents">` +
     `<button type="button" class="hent" data-hgo="hist">最近紀錄<small>${brews.length ? brews.length + " 杯" + (lb ? " · 最近 " + shortDay(lb) : "") : "還沒有紀錄"}</small></button>` +
-    `<button type="button" class="hent${bestOk ? "" : " wait"}" data-hgo="best"${bestOk ? ` data-id="${esc(br.r.id)}"` : ""} data-need="${esc(needB)}">最佳配方 ${Math.min(rated, 3)}/3 杯${pb(rated, 3)}<small>${bestOk ? "點一下套用" : bid ? "還差 " + (3 - rated) + " 杯" : "先選豆子"}</small></button>` +
-    `<button type="button" class="hent${cmpOk ? "" : " wait"}" data-hgo="cmp" data-need="${esc(needC)}">兩杯比較 ${Math.min(same.length, 2)}/2 杯${pb(same.length, 2)}<small>${cmpOk ? "最近兩杯並排" : bid ? "還差 " + (2 - same.length) + " 杯" : "先選豆子"}</small></button></div>`;
+    `<button type="button" class="hent${bestOk ? "" : " wait"}" data-hgo="best"${bestOk ? ` data-id="${esc(br.r.id)}"` : ""} data-need="${esc(needB)}">最佳配方 <span class="nw">${Math.min(rated, 3)}/3 杯</span>${pb(rated, 3)}<small>${bestOk ? "點一下套用" : bid ? "還差 " + (3 - rated) + " 杯" : "先選豆子"}</small></button>` +
+    `<button type="button" class="hent${cmpOk ? "" : " wait"}" data-hgo="cmp" data-need="${esc(needC)}">兩杯比較 <span class="nw">${Math.min(same.length, 2)}/2 杯</span>${pb(same.length, 2)}<small>${cmpOk ? "最近兩杯並排" : bid ? "還差 " + (2 - same.length) + " 杯" : "先選豆子"}</small></button></div>`;
 }
 function homeGo(t) {
   const g = t.dataset.hgo;
@@ -1530,7 +1530,7 @@ function renderAct() {
   }
   if (v === "beans") html = btn("a-manual", "＋ 新增豆子", "primary");
   else if (v === "brew") {
-    if (stepN === 2) html = brewing() ? btn("a-back", "上一步") + btn("a-resume", "回到計時", "primary") : btn("a-prep-back", "返回", "sm") + btn("a-skip", aft ? "回到補紀錄" : "已經沖完，補紀錄") + btn("a-start", "開始沖這一杯", "primary");
+    if (stepN === 2) html = brewing() ? btn("a-back", "上一步") + btn("a-resume", "回到計時", "primary") : btn("a-prep-back", "返回", "sm") + btn("a-skip", aft ? "回到補紀錄" : "補紀錄", "sm") + btn("a-start", "開始沖這一杯", "primary");
     if (stepN === 3) { const started = timed();
       $("#p3").classList.toggle("prep", !started);
       if (!started) renderPrep(); else $("#t-src").textContent = srcLabel();
@@ -3317,10 +3317,10 @@ function renderEMake() {
   setIn("#e-time-v", R2.target);
   $("#e-temp-box").classList.toggle("ov", esp.tempOv != null); $("#e-time-box").classList.toggle("ov", esp.timeOv != null);
   { const A = eRecipe({ ...esp, tempOv: null, timeOv: null }); $("#e-temp-box .auto").hidden = !(esp.tempLock && esp.tempOv != null && esp.tempOv !== A.temp); $("#e-time-box .auto").hidden = !(esp.timeOv != null && Math.round(esp.timeOv) !== A.auto); }
-  $("#e-auto-line").textContent = `已自動算好：${fmtR(esp.dose)} g 進、${R2.yieldT} g 出，${esp.pre ? "預浸 " + esp.pre + " 秒，" : ""}第一滴約 ${R2.f1}–${R2.f2} 秒，${R2.lo}–${R2.hi} 秒秤到就停。改任何數字都會重算。`;
+  $("#e-auto-line").textContent = `已自動算好：${fmtR(esp.dose)}\u00a0g 進、${R2.yieldT}\u00a0g 出，${esp.pre ? "預浸 " + esp.pre + "\u00a0秒，" : ""}第一滴約 ${R2.f1}–${R2.f2}\u00a0秒，${R2.lo}–${R2.hi}\u00a0秒秤到就停。改任何數字都會重算。`;
   $("#e-rtxt").textContent = "1:" + fmt1(esp.ratio); $("#e-ttemp").textContent = R2.temp + "°C";
-  $("#e-yield").textContent = `${R2.f1}–${R2.f2} 秒`;
-  $("#e-time").textContent = `${R2.lo}–${R2.hi} 秒`;
+  $("#e-yield").innerHTML = `${R2.f1}–${R2.f2}<small class="u">秒</small>`;
+  $("#e-time").innerHTML = `${R2.lo}–${R2.hi}<small class="u">秒</small>`;
   const gs = clamp(Math.round(esp.grindStep || 0), -2, 2);
   $("#e-grind").textContent = "研磨：濃縮要磨得比手沖細很多。" + (esp.grinder ? "用 " + esp.grinder + (gs ? "，這杯比上一杯再" + eGrindAdj(gs, esp.grinder, esp.grindSet) : esp.grindSet ? "，刻度 " + gsText(esp.grinder, esp.grindSet) + (isKU(esp.grinder) ? "，數字越大越粗" : "") : "") + "。" : "磨豆機未設定，可以在「濃縮器材」加。" + (gs ? "這杯比上一杯再" + eGrindAdj(gs, "", "") + "。" : "")) +
     (gs ? "" : "時間太快就磨細，太慢就磨粗。");
@@ -3352,7 +3352,7 @@ function renderEClock() {
     nx.innerHTML = `粉 <b class="num">${fmtR(esp.dose)} g</b> → 咖啡液 <b class="num">${R2.yieldT} g</b> · ${R2.lo}–${R2.hi} 秒 · ${R2.temp}°C`;
   } else if (eRun.on) {
     if (esp.pre && e < esp.pre) { now.textContent = `預浸中 · 還有 ${Math.ceil(esp.pre - e)} 秒`; how.textContent = "低壓泡濕粉餅，還不會出液"; nx.innerHTML = `接下來：全壓萃取，第一滴大約 <b class="num">${R2.f1}–${R2.f2} 秒</b>`; }
-    else if (!fs && e < R2.f2 + 4) { now.textContent = "等第一滴"; how.textContent = `第一滴大約在 ${R2.f1}–${R2.f2} 秒出現，看到就按「第一滴」`; nx.innerHTML = `接下來：秤到 <b class="num">${R2.yieldT} g</b> 按停止，大約在 ${R2.lo}–${R2.hi} 秒`; }
+    else if (!fs && e < R2.f2 + 4) { now.textContent = "等第一滴"; how.textContent = `第一滴大約在 ${R2.f1}–${R2.f2}\u00a0秒出現，看到就按「第\u2060一\u2060滴」`; nx.innerHTML = `接下來：秤到 <b class="num">${R2.yieldT} g</b> 按停止，大約在 <span class="nw">${R2.lo}–${R2.hi} 秒</span>`; }
     else if (!fs) { now.textContent = "還沒看到第一滴？"; how.textContent = "咖啡流得比平常慢，多半是磨太細或填壓太重。這杯照樣秤到目標再停"; nx.innerHTML = `秤到 <b class="num">${R2.yieldT} g</b> 按停止`; }
     else if (e < R2.lo) {
       const est = Math.max(0, Math.round(R2.yieldT * (e - fs) / Math.max(1, mid - fs)));
