@@ -708,7 +708,7 @@ function renderPicks() {
   };
   $("#bean-picks").innerHTML = list.map(card).join("") +
     `<button type="button" class="pick" data-pick="" aria-pressed="${!homeBid()}"><span class="name">不選豆子，直接沖</span><span class="sub">之後也可以再建檔</span></button>` +
-    (list.length ? "" : `<p class="hint">豆子庫還是空的。可以按上面的「手動新增」自己填，或選「不選豆子，直接沖」。</p>`);
+    (list.length ? "" : `<p class="hint">豆子庫還是空的。按上面的「＋ 新增豆子」，或選「不選豆子，直接沖」。</p>`);
 }
 function renderBeanLine() {
   const b = beanOf(cur.bean);
@@ -836,7 +836,7 @@ function renderHomeBean() {
     (tbd ? `<p class="sub hb-meta"><span class="tbd">名稱待確認</span><button type="button" class="linkish" data-hb="rename">改名字</button></p>` : "");
 }
 $("#home-bean").addEventListener("click", e => {
-  const t = e.target.closest("[data-hb]"); if (!t) return;
+  const t = e.target.closest("[data-hb]") || (e.target.closest(".bn") ? $("#home-bean [data-hb=swap]") : null); if (!t) return;
   if (t.dataset.hb === "rename") { const b = beanOf(homeBid()); if (b) openBean(b); return; }
   $("#bean-box").hidden = !$("#bean-box").hidden; renderHomeBean();
   if (!$("#bean-box").hidden) { renderPicks(); $("#bean-box").scrollIntoView?.({ block: "nearest" }); }
@@ -901,10 +901,9 @@ function renderLastCard() {
   if (same.length >= 2 && prevBrew(same[0])) auto.push(`<p class="row"><span>${esc(cmpSay(prevBrew(same[0]), same[0], "最近這杯", "前一杯"))}</span><button type="button" class="ghost sm" data-hgo="cmp">比較</button></p>`);
   const br = bid ? bestRecipe(bid) : null;
   if (br && br.ready && !(nc && nc.note)) auto.push(`<p class="row"><span><b>最佳配方</b>（${br.rated} 杯有星等，平均 ${br.avg.toFixed(1)} 星）：${esc(recipeLine(br.r))}</span><button type="button" class="ghost sm" data-hgo="best" data-id="${esc(br.r.id)}">套用</button></p>`);
-  more.push(`<p><button type="button" class="linkish" data-hgo="edit" style="padding-left:0">自己改參數</button></p>`);
   const edNote = ed ? `<p class="nc-conf">你剛改過參數，按「開始沖這一杯」會用你改的：${esc(parTxt(cur.dose, recipe(cur).water, recipe(cur).temp))}，刻度 ${esc(cur.grindSet || "未填")}。<button type="button" class="linkish" data-hgo="unedit">改回建議</button></p>` : "";
   const sumT = nc && nc.p && nc.p.first ? (nc.p.also.length ? `為什麼這樣改、要 1–${1 + nc.p.also.length} 項一起改` : "為什麼這樣改") : "想再調整";
-  el.innerHTML = `<div class="card nextcup"><div class="nc-h">${title}</div><div class="nc-main">${main}</div>
+  el.innerHTML = `<div class="card nextcup tapcard"><button type="button" class="ghost nc-ed" data-hgo="edit" aria-label="改下一杯的參數">✎ 改參數</button><div class="nc-h">${title}</div><div class="nc-main">${main}</div>
     <p class="nc-params num">${esc(parTxt(P.dose, P.water, P.temp))}</p>${ex}${edNote}
     <details class="nc-more"><summary>${sumT}</summary>${conf ? `<p class="sub">${esc(conf)}</p>` : ""}${gearT ? `<p class="sub nc-gear">器材：${esc(gearT)}</p>` : ""}${more.join("")}</details></div>`;
   const ha = $("#home-auto"); if (ha) { ha.innerHTML = auto.length ? `<div class="nc-auto">${auto.join("")}</div>` : ""; ha.hidden = !auto.length; }
@@ -937,7 +936,13 @@ function homeGo(t) {
   if (g === "simoff") { simOff(homeBid()); renderHero(); toast("改回建議參數"); return; }
   if (g === "unedit") { homeEdit = false; homeApply(); renderHero(); toast("改回下一杯建議"); return; }
 }
-$("#last-card").addEventListener("click", e => { const t = e.target.closest("button"); if (t) homeGo(t); });
+// 點卡片任何地方（摺起來的說明和按鈕以外）都是「改參數」
+const selOn = () => { try { return !!String(getSelection?.() || "").trim(); } catch { return false; } };
+$("#last-card").addEventListener("click", e => {
+  const t = e.target.closest("button"); if (t) return homeGo(t);
+  if (e.target.closest("details,a,input,select,textarea") || !e.target.closest(".tapcard") || selOn()) return;
+  const b = $("#last-card [data-hgo=edit]"); if (b) homeGo(b);
+});
 $("#home-entries").addEventListener("click", e => { const t = e.target.closest("button"); if (t) homeGo(t); });
 $("#home-auto").addEventListener("click", e => { const t = e.target.closest("button"); if (t) homeGo(t); });
 $("#q-after")?.addEventListener("click", () => startAfter());
@@ -1139,7 +1144,7 @@ function renderBeans() {
   $("#bean-list").innerHTML = list.length ? list.map(b => {
     const st = beanStats(b.id), days = daysSince(b.roastDate), best = bestBrew(b.id), br = bestRecipe(b.id), lastB = brews.filter(r => r.bean === b.id).sort((x, y) => y.at - x.at)[0], lp = lastB && planOf(lastB);
     const more = [b.origin, b.farm, b.variety, b.altitude].filter(Boolean).map(esc).join(" · ");
-    return `<div class="card"><div class="top"><span class="name">${esc(bShort(b))}</span><span class="sub">${(() => { const n = shots.filter(x => x.bean === b.id).length; return [st.n && "手沖 " + st.n + " 杯" + (st.avg ? "（平均 " + st.avg.toFixed(1) + " 星）" : ""), n && "濃縮 " + n + " 杯"].filter(Boolean).join(" · ") || "還沒用過"; })()}</span></div>
+    return `<div class="card tapcard bcard" data-bcard="${esc(b.id)}"><div class="top"><span class="name">${esc(bShort(b))}</span><span class="sub">${(() => { const n = shots.filter(x => x.bean === b.id).length; return [st.n && "手沖 " + st.n + " 杯" + (st.avg ? "（平均 " + st.avg.toFixed(1) + " 星）" : ""), n && "濃縮 " + n + " 杯"].filter(Boolean).join(" · ") || "還沒用過"; })()}</span></div>
       <div class="sub">${esc([bShort(b) !== b.name ? b.name : "", b.roaster].filter(Boolean).join(" · "))}</div>
       <div class="tags">${bTbd(b) ? `<span class="tag hot">名稱待確認</span>` : ""}${bLeft(b) != null ? `<span class="tag">剩 ${bLeft(b)} g</span>` : ""}${[nameOf("roast", b.roast), nameOf("process", b.process)].filter(Boolean).map(x => `<span class="tag">${x}</span>`).join("")}${days !== null && days >= 0 ? `<span class="tag hot">${esc(restText(days))}</span>` : ""}</div>
       ${more ? `<div class="sub" style="margin-top:6px">${more}</div>` : ""}
@@ -1148,7 +1153,7 @@ function renderBeans() {
       ${lp && !lp.none ? `<div class="sub nextl">下一杯：${esc(planSum(lp))}</div>` : ""}
       ${st.n ? "" : simBeanHTML(b.id)}
       <div class="acts">${best ? `<button class="primary" data-best="${esc(best.id)}">${br?.ready ? "用最佳配方沖" : best.stars ? "照評分最高的這杯沖" : "用上次配方沖"}</button>` : simBeanBtns(b.id)}${st.n || shots.some(x => x.bean === b.id) ? `<button data-curve="${esc(b.id)}">風味曲線</button>` : ""}${st.n ? `<button data-hist="${esc(b.id)}">看 ${st.n} 筆紀錄</button>` : ""}<button data-esp="${esc(b.id)}">萃取濃縮</button><button data-edit="${esc(b.id)}">編輯</button><button class="ghost" data-del-bean="${esc(b.id)}">刪除</button></div></div>`;
-  }).join("") : `<div class="empty">還沒有豆子。按下方「手動新增」自己填。不建豆子也可以直接沖。</div>`;
+  }).join("") : `<div class="empty">還沒有豆子。按下方「＋ 新增豆子」，點幾下就好。不建豆子也可以直接沖。</div>`;
 }
 let histBean = "";
 // 選豆子時自動帶哪一杯：最近一杯不比最好那杯差，而且喝完有調整建議，就用它並照建議調；否則用評分最高那杯
@@ -1227,9 +1232,9 @@ function brewDetailHTML(r) {
   const pours = (r.custom || []).length ? r.custom.map(x => `${mmss(x.t)} 到 ${x.cum} g`).join("、") : "";
   const m = migLog(r.log), lines = segLines(m.log), st = sensText(r), wt = wfText(r), ag = (AGAIN.find(a => a[0] === r.again) || [])[1];
   const row = (k, v) => v ? `<div class="dl"><span>${k}</span><div>${v}</div></div>` : "";
-  const rowA = (k, v) => `<div class="dl"><span>${k}</span><div>${v || '<span class="sub">未記錄</span>'}</div></div>`, sg = segsOf(m.log).segs, pl = planOf(r);
+  const rowA = (k, v) => `<div class="dl"><span>${k}</span><div>${v || '<span class="sub">未記錄</span>'}</div></div>`, rowE = (k, v, a = "ed") => rowA(k, v).replace('<div class="dl">', `<div class="dl tapv" data-rd="${a}">`), sg = segsOf(m.log).segs, pl = planOf(r);
   const gearT = [esc(dripName(r.dripper, r.dripperName)) + (r.valve === "closed" ? "（浸泡）" : ""), r.filterName && esc(r.filterName), r.grinder && esc(r.grinder), r.kettle && esc(r.kettle)].filter(Boolean).join(" · ");
-  const dg = `<div class="dgrid">${rowA("豆子", esc(bname) + (b?.roaster ? `<span class="sub"> · ${esc(b.roaster)}</span>` : ""))}${rowA("器材", gearT)}${rowA("粉量", fmtR(r.dose) + " g · 粉水比 1:" + fmtR(r.ratio))}${rowA("水量", r.water + " g" + (r.waterPlan ? "（準備頁 " + r.waterPlan + " g）" : ""))}${rowA("水溫", r.temp + "°C" + (r.tempReal ? "（實測 " + r.tempReal + "°C）" : ""))}${rowA("研磨", r.grindSet ? esc("刻度 " + r.grindSet) : "")}${rowA("注水段數", sg.length ? sg.length + " 段" + (r.timerMode === "skipped" ? "（沖完補紀錄）" : "") : "")}${rowA("總時間", r.secs ? mmss(r.secs) + (r.secsOv ? "（手動覆寫）" : "") : "")}${rowA("水流評語", [wt, r.wfNote].filter(Boolean).map(esc).join(" · "))}${rowA("風味評分", [r.stars ? "★".repeat(r.stars) : "", st].filter(Boolean).map(esc).join(" · "))}${rowA("風味", flvOf(r).map(esc).join("、"))}${rowA("下一杯建議", pl && (pl.first || pl.none) ? esc(planSum(pl)) : "")}</div>`;
+  const dg = `<p class="hint rd-hint">有 ✎ 的地方點一下就能改。</p><div class="dgrid">${rowA("豆子", esc(bname) + (b?.roaster ? `<span class="sub"> · ${esc(b.roaster)}</span>` : ""))}${rowA("器材", gearT)}${rowA("粉量", fmtR(r.dose) + " g · 粉水比 1:" + fmtR(r.ratio))}${rowA("水量", r.water + " g" + (r.waterPlan ? "（準備頁 " + r.waterPlan + " g）" : ""))}${rowA("水溫", r.temp + "°C" + (r.tempReal ? "（實測 " + r.tempReal + "°C）" : ""))}${rowA("研磨", r.grindSet ? esc("刻度 " + r.grindSet) : "")}${rowE("注水段數", sg.length ? sg.length + " 段" + (r.timerMode === "skipped" ? "（沖完補紀錄）" : "") : "")}${rowE("總時間", r.secs ? mmss(r.secs) + (r.secsOv ? "（手動覆寫）" : "") : "")}${rowE("水流評語", [wt, r.wfNote].filter(Boolean).map(esc).join(" · "))}${rowE("風味評分", [r.stars ? "★".repeat(r.stars) : "", st].filter(Boolean).map(esc).join(" · "))}${rowE("風味", flvOf(r).map(esc).join("、"))}${pl && pl.first ? rowE("下一杯建議", esc(planSum(pl)), "plan") : rowA("下一杯建議", pl && pl.none ? esc(planSum(pl)) : "")}</div>`;
   return `<div class="top"><span class="name">${esc(bname)}</span><span class="sub">${d.toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}${r.stars ? " · " + "★".repeat(r.stars) : ""}</span></div>
       <div class="sub">${restOf(r) != null && restOf(r) >= 0 ? "烘焙後第 " + restOf(r) + " 天 · " : ""}${fmtR(r.dose)} g · 1:${fmtR(r.ratio)} · ${r.water} g${r.waterPlan ? "（準備頁 " + r.waterPlan + " g）" : ""} · ${r.temp}°C · ${esc(dripName(r.dripper, r.dripperName))}${r.valve === "closed" ? "（浸泡）" : ""}${r.total ? " · 預計 " + mmss(r.total) : ""}${r.secs ? " · 總時間 " + mmss(r.secs) + (r.secsOv ? "（手動覆寫）" : "") : ""}${manTag(r) ? " · " + manTag(r) : ""}</div>
       ${dg}
@@ -1238,9 +1243,9 @@ function brewDetailHTML(r) {
       ${detailText(r) ? `<div class="sub">${esc(detailText(r))}</div>` : ""}
       ${lines.length ? `<div class="seglist">${lines.map(x => `<div>${esc(x)}</div>`).join("")}</div>` + (m.hid ? `<p class="hint">舊紀錄：0:00 的「注水 1」是開始，不算一段，這裡已經藏起來（原始資料保留）。</p>` : r.logRaw ? `<p class="hint">這筆原本是舊格式（0:00 有一筆 0 g 的「注水 1」），已經改成段落格式；原始資料另外保留，JSON 匯出看得到。</p>` : "") : ""}
       ${m.log.length ? tlHTML(m.log, r.total || 0, r.secs || 0, mmss) : ""}
-      <div class="tags">${tasteTags(r)}</div>
-      ${row("再沖意願", ag && esc(ag))}
-      ${r.note ? `<div class="note">${esc(r.note)}</div>` : ""}
+      <div class="tags tapv" data-rd="ed">${tasteTags(r)}</div>
+      ${ag ? `<div class="dl tapv" data-rd="ed"><span>再沖意願</span><div>${esc(ag)}</div></div>` : ""}
+      ${r.note ? `<div class="note tapv" data-rd="ed">${esc(r.note)}</div>` : ""}
       ${planHTML(planOf(r))}`;
 }
 let rdId = "";
@@ -1523,7 +1528,7 @@ function renderAct() {
       if (eStage === "rec") html = eSaved ? btn("a-enext", eNext ? "照建議萃取下一杯" : "再萃取一杯", "primary") : (eRun.on || eRun.acc > 0 ? btn("a-eshot", "回計時") : btn("a-eback", "上一步")) + btn("a-esave", "儲存這杯", "primary");
     }
   }
-  if (v === "beans") html = btn("a-manual", "手動新增", "primary");
+  if (v === "beans") html = btn("a-manual", "＋ 新增豆子", "primary");
   else if (v === "brew") {
     if (stepN === 2) html = brewing() ? btn("a-back", "上一步") + btn("a-resume", "回到計時", "primary") : btn("a-prep-back", "返回", "sm") + btn("a-skip", aft ? "回到補紀錄" : "已經沖完，補紀錄") + btn("a-start", "開始沖這一杯", "primary");
     if (stepN === 3) { const started = timed();
@@ -1570,11 +1575,11 @@ function renderPrep() {
   const l2 = [fmtR(cur.dose) + " g 粉", R.water + " g 水", R.temp + "°C", cur.grindSet && "研磨刻度 " + cur.grindSet].filter(Boolean).join("｜");
   const l3 = ["濾杯 " + dripName(cur.dripper) + (cur.valve === "closed" && drip(cur.dripper)?.switchable ? "（浸泡）" : ""), cur.grinder && "磨豆機 " + cur.grinder, fl && "濾紙 " + fl].filter(Boolean).join("｜");
   $("#prep").innerHTML = `<h2>準備好了嗎？</h2>
-    <div class="prepb"><div class="name">${esc(b ? bShort(b) : "沒選豆子")}</div><p class="nc-params num">${esc(l2)}</p><p class="sub">${esc(l3)}</p><span class="srcl">${esc(srcLabel())}</span></div>
+    <div class="prepb tapcard"><div class="name">${esc(b ? bShort(b) : "沒選豆子")}</div><p class="nc-params num">${esc(l2)}</p><p class="sub">${esc(l3)}</p><span class="srcl">${esc(srcLabel())}</span></div>
     <p class="sub">秤放好、歸零。按「開始注水並計時」就是開始倒第一段，每倒完一段點一下「這段注完了」。</p>
     <p class="prep-more"><button type="button" class="linkish" id="prep-edit">改參數</button><button type="button" class="linkish" id="prep-after">已經沖完，補紀錄</button></p>`;
 }
-$("#prep").addEventListener("click", e => { const t = e.target.closest("button"); if (!t) return; if (t.id === "prep-edit") goStep(2); if (t.id === "prep-after") { resetTimer(); rememberLast(); goStep(4); } });
+$("#prep").addEventListener("click", e => { const t = e.target.closest("button"); if (!t) { if (e.target.closest(".prepb") && !selOn()) goStep(2); return; } if (t.id === "prep-edit") goStep(2); if (t.id === "prep-after") { resetTimer(); rememberLast(); goStep(4); } });
 // 確認視窗：重新計時、放棄這次、取消不儲存都要先問
 function askDo(title, msg, yes, fn, no) { $("#confirm-t").textContent = title; $("#confirm-m").textContent = msg; $("#c-yes").textContent = yes; $("#c-no").textContent = no || "取消"; pendingDel = null; confirmFn = fn; $("#confirm-dlg").showModal(); }
 function discardCup() {
@@ -1867,6 +1872,16 @@ document.querySelectorAll(".facts [data-jump]").forEach(el => {
   const go = () => jumpTo(el.dataset.jump, el.closest("#es-set") ? "#e-more" : "#more-set");
   el.addEventListener("click", go); el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
 });
+// 點畫面上的數值：跳到能改它的那一格（或打開分段編輯）
+function tapF(f) {
+  const k = f.dataset.tapf;
+  if (k === "steps") return openSteps();
+  if (k.startsWith("go:")) return goStep(+k.slice(3));
+  if (k.startsWith("click:")) return $("#" + k.slice(6))?.click();
+  jumpTo(k, f.closest("#es-set") ? "#e-more" : "#more-set");
+}
+document.addEventListener("click", e => { const f = e.target.closest("[data-tapf]"); if (!f || e.target.closest("button,input,select,textarea,summary,a") || selOn()) return; tapF(f); });
+document.addEventListener("keydown", e => { if (e.key !== "Enter" && e.key !== " ") return; const f = e.target.closest?.("[data-tapf][tabindex]"); if (!f || f !== e.target) return; e.preventDefault(); tapF(f); });
 $("#brew-gear").addEventListener("change", () => { cur.grinder = $("#g-grinder").value.trim().slice(0, 40); cur.grindSet = $("#g-set").value.trim().slice(0, 30); cur.waterQ = $("#g-water").value.trim().slice(0, 40); renderRecipe(); rememberLast(); });
 $("#p2").addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
@@ -2380,21 +2395,24 @@ function showAfterSave(r) {
   const eff = p && p.first ? p.effect.filter(Boolean) : [];
   const why = p && p.why.length ? `依據：${esc(p.why.join("；"))}。` : "";
   box.innerHTML = `<div class="result"><h2>這杯記好了。</h2>${prev ? `<p class="sub">${esc(cmpSay(prev, r))}</p>` : ""}
-    <div class="card"><div class="nc-h">下一杯建議</div><div class="nc-main">${head}</div>${eff.length ? `<p class="sub">預期：${esc(eff.join("、"))}。</p>` : ""}<p class="sub">${why}${esc(confText(p))}。</p>${p && p.none ? `<p class="sub">下次點一下「太酸」「太苦」這類感受，這裡就會告訴你下一杯改哪裡。</p>` : ""}</div>
+    <div class="card nextcup tapcard"><button type="button" class="ghost nc-ed" id="adv-edit" aria-label="改下一杯的參數">✎ 改參數</button><div class="nc-h">下一杯建議</div><div class="nc-main">${head}</div>${eff.length ? `<p class="sub">預期：${esc(eff.join("、"))}。</p>` : ""}<p class="sub">${why}${esc(confText(p))}。</p>${p && p.none ? `<p class="sub">下次點一下「太酸」「太苦」這類感受，這裡就會告訴你下一杯改哪裡。</p>` : ""}</div>
     <p class="prep-more"><button type="button" class="linkish" id="adv-view">查看這杯紀錄</button></p>
     <details class="nc-more" id="adv-more"><summary>${one ? "為什麼這樣改" : "想再調整"}</summary>${planHTML(p, { title: "完整建議" })}${nextAdv && nextAdv.n > 1 ? `<p class="sub"><button type="button" class="linkish" id="adv-all">1–${nextAdv.n} 項一起改</button></p>` : ""}<p class="sub">細評之後可以在這杯的紀錄裡補，建議會跟著更新。</p>` +
     (sample ? `<div class="banner plain" id="ai-next"><div class="t">依紀錄建議下次調整</div><p>只看這杯的參數、味道和你同一支豆子的過去紀錄，挑一個最該先改的地方。資料不夠時會直接說。按了才會送出。</p><div class="acts"><button type="button" id="ai-next-go">依紀錄建議</button></div></div>` : "") + `</details></div>`;
   window.scrollTo(0, 0);
 }
 $("#after-save").addEventListener("click", e => {
-  const t = e.target.closest("button"); if (!t || !lastSaved) return;
-  if (t.id === "adv-apply" && nextAdv) { const p = planOf(lastSaved); applyPlan(lastSaved, true); markSrc("建議配方", oneText(p, lastSaved)); $("#after-save").innerHTML = ""; goStep(2); toast("只改了一件事，其他照這杯"); }
-  if (t.id === "adv-all" && nextAdv) { applyPlan(lastSaved, false); markSrc("建議配方（全部一起改）"); $("#after-save").innerHTML = ""; goStep(2); toast("已全部照建議改好"); }
-  if (t.id === "adv-same") { applyBrew(lastSaved, null); markSrc("上一杯配方"); $("#after-save").innerHTML = ""; goStep(2); }
-  if (t.id === "adv-view") { openBrewDetail(lastSaved.id); }
-  if (t.id === "adv-home") { $("#after-save").innerHTML = ""; justSaved = false; goStep(1); window.scrollTo(0, 0); }
-  if (t.id === "ai-next-go") askNext();
-  if (t.id === "ai-next-apply" && aiNext) { applyBrew(lastSaved, aiNext.d, "依紀錄建議：" + aiNext.summary); $("#after-save").innerHTML = ""; goStep(2); toast("已套用到下一杯"); }
+  let t = e.target.closest("button");
+  if (!t) { if (!e.target.closest(".tapcard") || e.target.closest("details,a") || selOn()) return; t = $("#adv-edit"); }
+  if (!t || !lastSaved) return;
+  const id = t.id === "adv-edit" ? (nextAdv ? "adv-apply" : "adv-same") : t.id;
+  if (id === "adv-apply" && nextAdv) { const p = planOf(lastSaved); applyPlan(lastSaved, true); markSrc("建議配方", oneText(p, lastSaved)); $("#after-save").innerHTML = ""; goStep(2); toast("只改了一件事，其他照這杯"); }
+  if (id === "adv-all" && nextAdv) { applyPlan(lastSaved, false); markSrc("建議配方（全部一起改）"); $("#after-save").innerHTML = ""; goStep(2); toast("已全部照建議改好"); }
+  if (id === "adv-same") { applyBrew(lastSaved, null); markSrc("上一杯配方"); $("#after-save").innerHTML = ""; goStep(2); }
+  if (id === "adv-view") { openBrewDetail(lastSaved.id); }
+  if (id === "adv-home") { $("#after-save").innerHTML = ""; justSaved = false; goStep(1); window.scrollTo(0, 0); }
+  if (id === "ai-next-go") askNext();
+  if (id === "ai-next-apply" && aiNext) { applyBrew(lastSaved, aiNext.d, "依紀錄建議：" + aiNext.summary); $("#after-save").innerHTML = ""; goStep(2); toast("已套用到下一杯"); }
 });
 
 // ---------- AI：掃描豆袋、建議配方、下一杯怎麼調 ----------
@@ -2491,7 +2509,9 @@ JSON 格式：{"enough": true 或 false, "summary": "一句話說先改什麼，
 // ---------- 豆子表單與拍照辨識 ----------
 let editing = null, bRoast = "", bProcess = "", bFlavor = "", bRef = null, fromBrew = false, looking = false;
 function renderBeanChips() { document.querySelectorAll("[data-bkey]").forEach(el => el.innerHTML = chipsHTML(el.dataset.bkey, { roast: bRoast, process: bProcess, flavor: bFlavor }[el.dataset.bkey])); }
-document.querySelectorAll("[data-bkey]").forEach(el => el.addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (!b) return; const k = el.dataset.bkey, v = b.dataset.v, tg = x => x === v ? "" : v; if (k === "roast") bRoast = tg(bRoast); else if (k === "process") bProcess = tg(bProcess); else bFlavor = tg(bFlavor); renderBeanChips(); }));
+document.querySelectorAll("[data-bkey]").forEach(el => el.addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (!b) return; const k = el.dataset.bkey, v = b.dataset.v, tg = x => x === v ? "" : v; if (k === "roast") bRoast = tg(bRoast); else if (k === "process") bProcess = tg(bProcess); else bFlavor = tg(bFlavor); renderBeanChips(); if (k !== "flavor" && $("#b-paste").value.trim()) qbApplyMiss(); }));
+// 你點了烘焙度或處理法後，更新「還沒填」那句
+function qbApplyMiss() { const st = $("#qb-st"), miss = ["roast", "process", "origin"].filter(k => !qbVal(k)); st.textContent = st.textContent.replace(/還沒填：.*$|請看一下對不對再按儲存。$/, "") + (miss.length ? "還沒填：" + miss.map(k => QB_NAMES[k]).join("、") + "，點下面的按鈕選。" : "請看一下對不對再按儲存。"); }
 function renderBRef() {
   $("#b-look-box").hidden = !sample || looking;
   const box = $("#b-ref"); box.innerHTML = "";
@@ -2541,17 +2561,19 @@ function openBean(b) {
   Object.entries(F).forEach(([k, s]) => $(s).value = b?.[k] || "");
   $("#b-short").value = b?.short || ""; $("#b-short").placeholder = b?.name ? "不填就顯示：" + shortName(b.name) : "不填會自動取前面幾個字";
   $("#b-check").checked = b ? bTbd(b) : false; $("#b-left").value = b && bLeft(b) != null ? bLeft(b) : "";
-  $("#b-more").open = !!(b && (b.origin || b.farm || b.variety || b.altitude || b.roaster || b.notes || b.ref));
-  bRoast = b?.roast || ""; bProcess = b?.process || ""; bFlavor = b?.flavor || ""; bRef = b?.ref || null; looking = false; renderBeanChips(); renderBRef();
+  $("#b-more").open = !!(b && (b.short || b.farm || b.variety || b.altitude || b.notes || b.ref || bTbd(b)));
+  $("#b-paste").value = ""; qbLast = {}; clearTimeout(qbT); $("#qb-st").textContent = ""; $("#qb-box").hidden = !!b;
+  bRoast = b?.roast || ""; bProcess = b?.process || ""; bFlavor = b?.flavor || ""; bRef = b?.ref || null; looking = false; renderBeanChips(); renderBRef(); qbChips();
   $("#scan-s").hidden = true; $("#b-save").disabled = false;
   if (!$("#bean-dlg").open) $("#bean-dlg").showModal();
 }
-$("#b-cancel").addEventListener("click", () => $("#bean-dlg").close());
+$("#b-cancel").addEventListener("click", () => { clearTimeout(qbT); qbT = 0; $("#bean-dlg").close(); });
 $("#b-look").addEventListener("click", () => lookupFlavor(false));
 $("#bean-form").addEventListener("submit", async e => {
   e.preventDefault();
   if (!ready) { toast("還在載入，請稍等"); return; }
-  const name = $("#b-name").value.trim(); if (!name) { $("#b-name").focus(); return; }
+  if (qbT) { clearTimeout(qbT); qbT = 0; if ($("#b-paste").value.trim()) qbApply(); }
+  if (!$("#b-name").value.trim()) { if (editing) { $("#b-name").focus(); return; } $("#b-name").value = qbAutoName(); }
   const b = { src: "manual", shopId: "", batchCode: "", ...(editing || {}), id: editing?.id || uid(), roast: bRoast, process: bProcess, flavor: bFlavor || "", ref: bRef && !bRef.none ? bRef : null, updated: Date.now() };
   Object.entries(F).forEach(([k, s]) => b[k] = $(s).value.trim().slice(0, k === "notes" ? 500 : 80));
   if (!editing && bScan) b.src = "scan";
@@ -2564,6 +2586,177 @@ $("#bean-form").addEventListener("submit", async e => {
     if (!editing && view() === "espresso") { esp.bean = b.id; esp.adv = ""; esp.grindStep = 0; esp.tempOv = null; eBeanOpen = false; saveEsp(); renderEsp(); }
   } catch { toast("沒存成功，請再按一次"); }
 });
+// ---------- 快速新增豆子：在這頁就能加，不用 AI、不連網路 ----------
+// 豆袋上的字可以用 iPhone 鍵盤的「掃描文字」直接打進框框，或貼上；這裡只用關鍵字比對，在手機上把欄位先填好，你確認再存。
+const QB_W = [["100", 100], ["200", 200], ["半磅 227", 227], ["250", 250], ["一磅 454", 454]];
+const QB_C = ["衣索比亞", "肯亞", "哥倫比亞", "巴拿馬", "瓜地馬拉", "巴西"];
+const QB_VAR = ["瑰夏", "藝伎", "藝妓", "geisha", "gesha", "原生種", "heirloom", "landrace", "卡杜拉", "caturra", "卡杜艾", "catuai", "粉紅波旁", "pink bourbon", "黃波旁", "紅波旁", "波旁", "bourbon", "鐵比卡", "typica", "帕卡馬拉", "pacamara", "帕卡斯", "pacas", "sl28", "sl-28", "sl34", "sl-34", "ruiru 11", "batian", "74110", "74112", "74158", "薇拉莎奇", "villa sarchi", "卡斯提優", "castillo", "希爪", "sidra", "瑪拉卡杜拉", "maracaturra", "象豆", "maragogype", "摩卡", "mokka", "優必", "java"];
+// 國家本身的名字（不是產區）
+const QB_CN = /^(衣索比亞|埃塞俄比亞|ethiopia|肯亞|肯尼亞|肯尼亚|kenya|哥倫比亞|哥伦比亚|colombia|巴拿馬|巴拿马|panama|瓜地馬拉|危地馬拉|危地马拉|guatemala|哥斯大黎加|哥斯达黎加|costa rica|薩爾瓦多|萨尔瓦多|el salvador|宏都拉斯|洪都拉斯|honduras|尼加拉瓜|nicaragua|巴西|brazil|brasil|秘魯|秘鲁|peru|玻利維亞|玻利维亚|bolivia|厄瓜多|ecuador|墨西哥|mexico|盧安達|卢旺达|rwanda|蒲隆地|布隆迪|burundi|烏干達|乌干达|uganda|坦尚尼亞|坦桑尼亚|tanzania|葉門|也門|也门|yemen|印尼|印度尼西亞|indonesia|印度|india|越南|vietnam|泰國|泰国|thailand|寮國|老挝|laos|緬甸|myanmar|中國雲南|台灣|臺灣|taiwan|巴布亞紐幾內亞|巴布亚新几内亚|papua new guinea|牙買加|牙买加|jamaica|夏威夷|hawaii|多明尼加|dominican)$/;
+let qbLast = {}, qbT = 0;
+const qbLines = t => String(t || "").replace(/\r/g, "").split(/\n+/).map(s => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+// 「標籤：內容」：找某個標籤後面的字（同一行，或標籤自己一行時取下一行）
+function qbLab(lines, re) {
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(new RegExp("(?:^|\\s)(?:" + re + ")(?:\\s*[:：]\\s*|\\s+|$)(.*)$", "iu"));
+    if (!m) continue;
+    const v = m[1].trim(); if (v) return v;
+    // 標籤自己一行（例如「烘焙度」下一行才是「淺焙」）
+    if (new RegExp("^(?:" + re + ")\\s*[:：]?$", "iu").test(lines[i]) && lines[i + 1]) return lines[i + 1];
+  }
+  return "";
+}
+const QB_LABELS = "品名|名稱|名称|產區|产区|產地|产地|國家|origin|region|country|烘焙度|烘焙程度|焙度|roast level|處理法|处理法|處理方式|process(?:ing)?|品種|品种|variety|varietal|海拔|altitude|elevation|莊園|庄园|農場|农场|處理廠|处理厂|處理站|生產者|生产者|farm|producer|washing station|station|烘豆商|烘焙商|烘焙者|烘焙師|roaster|roasted by|風味|风味|杯測|杯测|tasting notes?|notes|flavou?r|烘焙日期|烘焙日|烘豆日|roast(?:ed)? (?:date|on)|淨重|净重|重量|容量|net\\s*w(?:eigh)?t\\.?|weight|賞味|有效|保存|best before|exp";
+function qbDate(s, today) {
+  const ok = (y, mo, d) => { const dt = new Date(y, mo - 1, d); return !isNaN(dt) && dt.getMonth() === mo - 1 && dt.getDate() === d && dt <= today && today - dt <= 400 * 864e5 ? dt : null; };
+  const fmt = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  let m = s.match(/(\d{3,4})\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})(?!\d)/);
+  if (m) { let y = +m[1]; if (y < 200) y += 1911; const dt = ok(y, +m[2], +m[3]); if (dt) return fmt(dt); }
+  // 日/月/年 或 月/日/年（年份在後面）：兩種讀法只有一種合理就用那個；都合理就用比較近的那天
+  m = s.match(/(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4})/);
+  if (m) { const y = +m[3], a = ok(y, +m[2], +m[1]), b = ok(y, +m[1], +m[2]), dt = a && b ? (a > b ? a : b) : a || b; return dt ? fmt(dt) : ""; }
+  // 沒寫年份：12/10、12月10日
+  const k = s.match(/(?:^|[^\d])(\d{1,2})\s*[\/月]\s*(\d{1,2})(?:\s*日)?(?![\d\/])/);
+  if (!k) return "";
+  const y = today.getFullYear(), dt = ok(y, +k[1], +k[2]) || ok(y - 1, +k[1], +k[2]);
+  return dt ? fmt(dt) : "";
+}
+function beanParse(text, known = {}) {
+  const raw = String(text || ""), lines = qbLines(raw), all = lines.join("\n"), low = all.toLowerCase(), out = {}, warn = [];
+  if (!lines.length) return { out, warn };
+  const today = known.today || new Date();
+  // 烘焙度：只有清楚寫淺焙、中焙、深焙才填；「淺中焙」「中深焙」介在兩個之間，留給你選。先看「烘焙度」那行，沒有再看全部
+  const roastOf = (t, lab) => {
+    if (/淺中|中淺|淺至中|light[\s-]*(?:to[\s-]*)?medium|medium[\s-]*light/.test(t)) return { w: "包裝寫的是淺中焙，請自己選淺焙或中焙" };
+    if (/中深|深中|medium[\s-]*dark/.test(t)) return { w: "包裝寫的是中深焙，請自己選中焙或深焙" };
+    if (/極淺|淺焙|淺烘|淺度|浅焙|浅烘|light\s*roast|roast\s*[:：]?\s*light|nordic|北歐/.test(t) || lab && /^(淺|浅|light)/.test(t)) return { v: "light" };
+    if (/深焙|深烘|深度|重焙|dark\s*roast|roast\s*[:：]?\s*dark|french|義式深|\bitalian\b/.test(t) || lab && /^(深|dark)/.test(t)) return { v: "dark" };
+    if (/中焙|中烘|中度|medium\s*roast|roast\s*[:：]?\s*medium|\bcity\b|城市/.test(t) || lab && /^(中|medium)/.test(t)) return { v: "medium" };
+    return null;
+  };
+  const rr = roastOf(qbLab(lines, "烘焙度|烘焙程度|焙度|roast level|roast").toLowerCase(), true) || roastOf(low, false);
+  if (rr && rr.v) out.roast = rr.v; else if (rr && rr.w) warn.push(rr.w);
+  // 處理法：特殊發酵一律算「其他」，因為味道跟一般水洗、日曬差很多
+  const procOf = t => {
+    if (/厭氧|厌氧|anaerobic|酒香|酒釀|carbonic|二氧化碳|浸漬|maceration|乳酸|lactic|發酵|发酵|ferment|thermal|熱衝擊|共發酵|co-?ferment|濕剝|湿刨|wet[\s-]*hull|giling|半水洗|semi[\s-]*washed|infused/.test(t)) return "other";
+    if (/蜜處理|蜜处理|honey|黃蜜|紅蜜|黑蜜|白蜜|金蜜|pulped natural|半日曬/.test(t)) return "honey";
+    if (/日曬|日晒|natural|sun[\s-]*dried|dry process/.test(t)) return "natural";
+    if (/水洗|washed|wet process/.test(t)) return "washed";
+    return "";
+  };
+  const pv = procOf(qbLab(lines, "處理法|处理法|處理方式|process(?:ing)?").toLowerCase()) || procOf(low);
+  if (pv) out.process = pv;
+  if (pv === "other") warn.push("包裝寫的是特殊處理法（例如厭氧），先記成「其他」");
+  // 產地：認得國家和常見產區；照包裝原本的寫法留下產區
+  const orl = qbLab(lines, "產區|产区|產地|产地|國家|origin|region|country");
+  const ctry = simCountry(orl, all);
+  if (ctry) {
+    let reg = "";
+    const pool = (orl || all), pl2 = pool.toLowerCase();
+    for (const [c, al] of simCountries()) if (c === ctry) { let bi = Infinity; for (const a of al) { if (QB_CN.test(a)) continue; const i = pl2.indexOf(a); if (i >= 0 && i < bi) { bi = i; reg = pool.substr(i, a.length); } } }
+    out.origin = orl && orl.length <= 40 ? orl : [ctry, reg].filter(Boolean).join(" ");
+  } else if (orl && orl.length <= 40) out.origin = orl;
+  // 名稱：有「品名」就用；沒有就用出現國家或產區的那一行，否則用第一行
+  let nm = qbLab(lines, "product name|coffee name|品名|名稱|名称|name");
+  if (!nm) {
+    const lbl = new RegExp("^(?:" + QB_LABELS + ")\\s*[:：]?", "i");
+    const cand = lines.filter(l => !lbl.test(l) && l.length >= 2 && l.length <= 60 && /[\p{L}]/u.test(l) && !/^\d+\s*(g|克|公克)$/i.test(l));
+    nm = cand.find(l => simCountry(l)) || cand.find(l => !(known.roasters || []).some(r => l.toLowerCase() === r.toLowerCase())) || "";
+  }
+  if (nm) out.name = nm.slice(0, 80);
+  // 烘豆商：有標籤就用；沒有就看字裡有沒有你以前用過的烘豆商
+  let ro = qbLab(lines, "烘豆商|烘焙商|烘焙者|烘焙師|roaster|roasted by");
+  if (!ro) ro = (known.roasters || []).find(r => r && low.includes(r.toLowerCase())) || "";
+  if (ro) out.roaster = ro.slice(0, 40);
+  // 烘焙日期：只看寫著烘焙日期的地方；沒寫標籤時，整段只有一個日期、而且不在賞味期限那行才用
+  const dl = qbLab(lines, "烘焙日期|烘焙日|烘豆日|焙煎日|roast(?:ed)?\\s*(?:date|on)");
+  let rd = dl ? qbDate(dl, today) : "";
+  if (!rd && !dl) {
+    const ds = lines.filter(l => !/賞味|有效|保存|到期|best before|exp|使用期限/i.test(l)).map(l => qbDate(l, today)).filter(Boolean);
+    if (ds.length === 1) rd = ds[0];
+  }
+  if (rd) out.roastDate = rd;
+  // 重量：淨重 200g、半磅、8oz…
+  let g = 0;
+  const wl = qbLab(lines, "淨重|净重|重量|容量|net\\s*w(?:eigh)?t\\.?|weight") || all;
+  const wm = wl.match(/(\d{2,4}(?:\.\d)?)\s*(?:g|gm|gr|克|公克)(?![a-z])/i);
+  if (wm && +wm[1] >= 50 && +wm[1] <= 2000) g = Math.round(+wm[1]);
+  else if (/半磅|1\/2\s*(?:lb|磅)|half\s*pound|8\s*oz/i.test(wl)) g = 227;
+  else if (/12\s*oz/i.test(wl)) g = 340;
+  else if (/(?:一|1)\s*(?:磅|lb)|16\s*oz/i.test(wl)) g = 454;
+  if (g) out.left = g;
+  // 品種、海拔、莊園、風味
+  let va = qbLab(lines, "品種|品种|variety|varietal|varieties");
+  if (!va) { const seen = [], at = []; for (const v of QB_VAR) { const i = low.indexOf(v); if (i >= 0 && !at.some(([a, b]) => i < b && i + v.length > a)) { at.push([i, i + v.length]); seen.push(all.substr(i, v.length)); } } va = seen.slice(0, 3).join("、"); }
+  if (va) out.variety = va.slice(0, 60);
+  const al = qbLab(lines, "海拔|altitude|elevation") || all;
+  const am = al.match(/(\d{3,4})\s*(?:[-–~～至到]\s*(\d{3,4})\s*)?(?:m|公尺|米|masl|meters?)(?![a-z])/i);
+  if (am && +am[1] >= 300 && +am[1] <= 3000) out.altitude = am[2] ? `${am[1]}–${am[2]} m` : `${am[1]} m`;
+  const fa = qbLab(lines, "莊園|庄园|農場|农场|處理廠|处理厂|處理站|生產者|生产者|farm|producer|washing station|estate");
+  if (fa) out.farm = fa.slice(0, 60);
+  const fl = qbLab(lines, "風味|风味|杯測|杯测|tasting notes?|notes|flavou?r(?:s| notes)?");
+  if (fl) out.notes = fl.slice(0, 200);
+  return { out, warn };
+}
+const QB_NAMES = { name: "名稱", roast: "烘焙度", process: "處理法", origin: "產地", roaster: "烘豆商", roastDate: "烘焙日期", left: "重量", variety: "品種", altitude: "海拔", farm: "莊園", notes: "風味" };
+const qbVal = k => k === "roast" ? bRoast : k === "process" ? bProcess : k === "left" ? $("#b-left").value.trim() : $(F[k]).value.trim();
+function qbSet(k, v) {
+  if (k === "roast") bRoast = v; else if (k === "process") bProcess = v; else if (k === "left") $("#b-left").value = v; else $(F[k]).value = v;
+}
+// 只填空白的欄位，或上次也是從這段字填的欄位；你自己改過的不會被蓋掉
+function qbApply() {
+  const txt = $("#b-paste").value, { out, warn } = beanParse(txt, { roasters: qbRoasters() });
+  const got = [];
+  for (const k of Object.keys(QB_NAMES)) {
+    const now = qbVal(k), prev = qbLast[k] != null ? String(qbLast[k]) : null, v = out[k];
+    if (v == null) { if (prev != null && now === prev) qbSet(k, ""); continue; }
+    if (now === "" || now === prev) { qbSet(k, v); got.push(k); }
+    else if (now === String(v)) got.push(k);
+  }
+  qbLast = Object.fromEntries(Object.entries(out).map(([k, v]) => [k, String(v)]));
+  renderBeanChips(); qbChips();
+  if (["farm", "variety", "altitude", "notes"].some(k => out[k])) $("#b-more").open = true;
+  const st = $("#qb-st");
+  if (!txt.trim()) { st.textContent = ""; return; }
+  const miss = ["roast", "process", "origin"].filter(k => !qbVal(k));
+  st.textContent = (got.length ? "從字裡填好：" + got.map(k => QB_NAMES[k]).join("、") + "。" : "這段字裡沒找到能填的欄位。") +
+    (warn.length ? warn.join("；") + "。" : "") + (miss.length ? "還沒填：" + miss.map(k => QB_NAMES[k]).join("、") + "，點下面的按鈕選。" : "請看一下對不對再按儲存。");
+}
+// 你用過的烘豆商、產地，最近的排前面
+function qbRecent(f) {
+  const seen = new Map();
+  [...beans].sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0)).forEach(b => { const v = f(b); if (v && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v); });
+  return [...seen.values()];
+}
+const qbRoasters = () => qbRecent(b => String(b.roaster || "").trim());
+function qbChips() {
+  const o = $("#b-origin").value.trim(), oc = simCountry(o);
+  const cs = qbRecent(b => simCountry(b.origin, b.name)); QB_C.forEach(c => { if (!cs.includes(c)) cs.push(c); });
+  $("#qb-origin").innerHTML = cs.slice(0, 8).map(c => `<button type="button" class="chip" data-qo="${esc(c)}" aria-pressed="${c === oc}">${esc(c)}</button>`).join("");
+  const r = $("#b-roaster").value.trim().toLowerCase(), rs = qbRoasters().slice(0, 4);
+  $("#qb-roaster").innerHTML = rs.map(x => `<button type="button" class="chip" data-qr="${esc(x)}" aria-pressed="${x.toLowerCase() === r}">${esc(x)}</button>`).join("");
+  $("#qb-roaster").hidden = !rs.length;
+  $("#qb-rlist").innerHTML = qbRoasters().map(x => `<option value="${esc(x)}"></option>`).join("");
+  const l = $("#b-left").value.trim();
+  $("#qb-w").innerHTML = QB_W.map(([n, g]) => `<button type="button" class="chip" data-qw="${g}" aria-pressed="${l === String(g)}">${n} g</button>`).join("");
+}
+$("#qb-origin").addEventListener("click", e => { const b = e.target.closest("[data-qo]"); if (!b) return; const c = b.dataset.qo, cur0 = $("#b-origin").value.trim(); $("#b-origin").value = simCountry(cur0) === c ? "" : c; qbChips(); });
+$("#qb-roaster").addEventListener("click", e => { const b = e.target.closest("[data-qr]"); if (!b) return; const v = b.dataset.qr; $("#b-roaster").value = $("#b-roaster").value.trim().toLowerCase() === v.toLowerCase() ? "" : v; qbChips(); });
+$("#qb-w").addEventListener("click", e => { const b = e.target.closest("[data-qw]"); if (!b) return; $("#b-left").value = $("#b-left").value.trim() === b.dataset.qw ? "" : b.dataset.qw; qbChips(); });
+["#b-origin", "#b-roaster", "#b-left"].forEach(s => $(s).addEventListener("input", qbChips));
+$("#b-paste").addEventListener("input", () => { clearTimeout(qbT); qbT = setTimeout(qbApply, 350); });
+$("#b-paste").addEventListener("paste", () => { clearTimeout(qbT); qbT = setTimeout(qbApply, 50); });
+$("#qb-clip").addEventListener("click", async () => {
+  try { const t = await navigator.clipboard.readText(); if (!t || !t.trim()) { toast("剪貼簿是空的。可以在照片上長按文字、拷貝，再回來按一次"); return; } $("#b-paste").value = t; qbApply(); }
+  catch { toast("這裡讀不到剪貼簿，請在框框裡長按，選「貼上」"); }
+});
+// 沒填名稱也能存：用產地、處理法、烘焙度組一個；都沒有就叫「新豆子」加日期
+function qbAutoName() {
+  const o = $("#b-origin").value.trim(), parts = [o || "", bProcess && bProcess !== "other" ? nameOf("process", bProcess) : "", bRoast && bRoast !== "unknown" ? nameOf("roast", bRoast) : ""].filter(Boolean);
+  const d = new Date();
+  return parts.length ? parts.join(" ") : `新豆子 ${d.getMonth() + 1}/${d.getDate()}`;
+}
+
 let photoWait = 0;
 function pickPhoto() {
   // 掃描要用到讀圖；這個畫面不能用時要講清楚，並直接打開手動新增
@@ -2783,7 +2976,8 @@ function ask(msg, fn) { $("#confirm-t").textContent = "確定刪除？"; $("#c-y
 $("#c-no").addEventListener("click", () => { confirmFn = null; pendingDel = null; $("#confirm-dlg").close(); });
 $("#c-yes").addEventListener("click", async () => { $("#confirm-dlg").close(); if (confirmFn) { const f = confirmFn; confirmFn = null; return setTimeout(f, 50); } if (pendingDel) { try { await pendingDel(); renderAll(); toast("已刪除"); } catch { toast("沒刪成功，請再試一次"); } } pendingDel = null; });
 $("#bean-list").addEventListener("click", e => {
-  const t = e.target.closest("button"); if (!t) return;
+  const t = e.target.closest("button");
+  if (!t) { const c = e.target.closest("[data-bcard]"); if (c && !e.target.closest("details,a") && !selOn()) openBean(beanOf(c.dataset.bcard)); return; }
   if (t.dataset.use) { selectBean(t.dataset.use); location.hash = "brew"; goStep(2); }
   if (t.dataset.sim) { selectBean(t.dataset.sim); if (simUse(t.dataset.sim, t.dataset.id)) { location.hash = "brew"; goStep(2); toast("已套用同類豆起手配方"); } }
   if (t.dataset.esp) { eBeanOpen = false; ePane = "make"; eStage = "set"; location.hash = "espresso"; eUseBean(t.dataset.esp); setEStage("set"); }
@@ -2808,6 +3002,11 @@ $("#brew-list").addEventListener("click", e => {
 });
 $("#brew-list").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".rcard[data-open]")) { e.preventDefault(); openBrewDetail(e.target.dataset.open); } });
 $("#rd-acts").addEventListener("click", e => { const t = e.target.closest("button"); if (t) brewAct(t); });
+$("#rd-body").addEventListener("click", e => {
+  if (e.target.closest("button,a,details,input") || selOn()) return;
+  const f = e.target.closest("[data-rd]"); if (!f) return;
+  const b = $(f.dataset.rd === "plan" ? "#rd-acts [data-plan]" : "#rd-acts [data-edit-brew]"); if (b) brewAct(b);
+});
 $("#rd-close").addEventListener("click", () => $("#rd-dlg").close());
 
 // ---------- 資料：匯出與刪除 ----------
