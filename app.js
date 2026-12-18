@@ -804,6 +804,7 @@ function markSrc(src, note) { useSrc = src; useNote = note || ""; useSig = parSi
 const srcNow = () => !useSrc ? "目前的參數" : parSig() === useSig ? useSrc : "你改過的參數";
 // 畫面上講來源：使用下一杯建議／使用上一杯參數／使用建議參數／你剛改的參數
 function srcLabel(s = srcNow()) {
+  if (/同類豆/.test(s)) return "使用同類豆起手配方";
   if (/^建議配方/.test(s)) return "使用下一杯建議" + (/全部/.test(s) ? "（全部一起改）" : "");
   if (s === "上一杯配方") return "使用上一杯參數";
   if (s === "上次用的參數") return brews.length ? "使用上一杯參數" : "使用建議參數";
@@ -821,6 +822,7 @@ function homeApply() {
   const nc = nextCup();
   if (nc && nc.p && nc.p.first) { applyPlan(nc.r, true); markSrc("建議配方", oneText(nc.p, nc.r)); return; }
   if (nc) { applyBrew(nc.r, null); lastSaved = nc.r; markSrc(nc.note ? "這支豆子分數最高的配方" : "上一杯配方"); return; }
+  { const sb = homeBid(), sr = sb && simOn(sb); if (sr && applySim(sb, sr)) { markSrc("同類豆起手配方"); return; } }
   if (homePick === null) { cur = baseCur(); fixDripper(); renderChips(); renderRecipe(); renderBeanLine(); }
   markSrc(brews.length || prefs.last ? "上次用的參數" : "預設配方");
 }
@@ -873,6 +875,7 @@ function renderLastCard() {
     main = brews.length ? "這支豆子還沒有紀錄，先用建議參數沖第一杯。" : "先用建議參數沖第一杯，沖完點星等和感受就能存。";
     P = { dose: c.dose, water: Rc.water, temp: Rc.temp }; gearT = gearRoles(c, c.grindSet || "");
     ex = `<p class="nc-ex"><span class="exlab">範例</span>沖完點了「太酸」，下一杯這裡就會寫：<b>磨細一點：刻度 9 → 8.5，其餘照上一杯。</b></p>`;
+    { const sx = simCard(homeBid()); if (sx) { if (sx.title) title = sx.title; if (sx.main) main = sx.main; if (sx.P) { P = sx.P; gearT = sx.gearT; } if (sx.ex != null) ex = sx.ex; more.push(...sx.more); } }
     el.dataset.nid = "";
   } else {
     const r = nc.r, p = nc.p;
@@ -930,6 +933,8 @@ function homeGo(t) {
   if (g === "best") { const r = brews.find(x => x.id === t.dataset.id); if (r) { applyBrew(r, null, "同豆最佳配方：" + recipeLine(r)); cur.advT = "用了這支豆子的最佳配方"; renderAdv(); markSrc("這支豆子的最佳配方"); goStep(2); } return; }
   if (g === "all") { const nc = nextCup(); if (nc && nc.p && nc.p.first) { applyPlan(nc.r, false); markSrc("建議配方（全部一起改）"); goStep(2); } return; }
   if (g === "edit") return withOnb(() => { homeApply(); homeEdit = true; goStep(2); });
+  if (g === "sim") { if (simUse(homeBid(), t.dataset.id)) { renderHero(); toast("下一杯改用同類豆起手配方"); } return; }
+  if (g === "simoff") { simOff(homeBid()); renderHero(); toast("改回建議參數"); return; }
   if (g === "unedit") { homeEdit = false; homeApply(); renderHero(); toast("改回下一杯建議"); return; }
 }
 $("#last-card").addEventListener("click", e => { const t = e.target.closest("button"); if (t) homeGo(t); });
@@ -937,6 +942,185 @@ $("#home-entries").addEventListener("click", e => { const t = e.target.closest("
 $("#home-auto").addEventListener("click", e => { const t = e.target.closest("button"); if (t) homeGo(t); });
 $("#q-after")?.addEventListener("click", () => startAfter());
 $("#t-skip")?.addEventListener("click", () => skipToAfter());
+// ---------- 同類豆起手配方：新豆子還沒沖過時，從你自己同類豆的好紀錄挑一杯當第一杯的起點（只照規則比對你的紀錄，不用 AI、不連網路）----------
+// 同類豆：烘焙度一樣（一定要），再加上處理法一樣或產地國家一樣（至少一項）。
+// 排順序：處理法和產地都一樣 > 只有處理法一樣 > 只有產地一樣；同一層再看品種、烘豆商一樣，然後星等、同參數 4 星以上次數、跟現在同一個濾杯、比較新。
+// 只拿 4 星以上、粉量／粉水比／水溫都有記的手沖當起點；濃縮不算。
+function simCountries() {
+  return simCountries.c || (simCountries.c = [
+    ["衣索比亞", ["衣索比亞", "埃塞俄比亞", "ethiopia", "耶加雪菲", "耶加", "yirgacheffe", "西達摩", "sidama", "sidamo", "古吉", "guji", "罕貝拉", "hambela", "哈拉", "harrar", "利姆", "limu", "吉瑪", "jimma"]],
+    ["肯亞", ["肯亞", "肯尼亞", "肯尼亚", "kenya", "涅里", "nyeri", "基里尼亞加", "kirinyaga"]],
+    ["哥倫比亞", ["哥倫比亞", "哥伦比亚", "colombia", "薇拉", "huila", "考卡", "cauca", "納里諾", "narino", "nariño", "托利馬", "tolima"]],
+    ["巴拿馬", ["巴拿馬", "巴拿马", "panama", "波奎特", "boquete", "翡翠莊園", "esmeralda"]],
+    ["瓜地馬拉", ["瓜地馬拉", "危地馬拉", "危地马拉", "guatemala", "安提瓜", "antigua", "薇薇特南果", "huehuetenango", "阿卡特南果", "acatenango"]],
+    ["哥斯大黎加", ["哥斯大黎加", "哥斯达黎加", "costa rica", "塔拉珠", "tarrazu", "tarrazú", "西部谷地", "west valley"]],
+    ["薩爾瓦多", ["薩爾瓦多", "萨尔瓦多", "el salvador"]],
+    ["宏都拉斯", ["宏都拉斯", "洪都拉斯", "honduras"]],
+    ["尼加拉瓜", ["尼加拉瓜", "nicaragua"]],
+    ["巴西", ["巴西", "brazil", "brasil", "喜拉朵", "cerrado", "南米納斯", "sul de minas"]],
+    ["秘魯", ["秘魯", "秘鲁", "peru"]],
+    ["玻利維亞", ["玻利維亞", "玻利维亚", "bolivia"]],
+    ["厄瓜多", ["厄瓜多", "ecuador"]],
+    ["墨西哥", ["墨西哥", "mexico"]],
+    ["盧安達", ["盧安達", "卢旺达", "rwanda"]],
+    ["蒲隆地", ["蒲隆地", "布隆迪", "burundi"]],
+    ["烏干達", ["烏干達", "乌干达", "uganda"]],
+    ["坦尚尼亞", ["坦尚尼亞", "坦桑尼亚", "tanzania"]],
+    ["葉門", ["葉門", "也門", "也门", "yemen"]],
+    ["印尼", ["印尼", "印度尼西亞", "indonesia", "蘇門答臘", "苏门答腊", "sumatra", "曼特寧", "mandheling", "爪哇", "java", "蘇拉威西", "sulawesi", "托拉加", "toraja"]],
+    ["印度", ["印度", "india"]],
+    ["越南", ["越南", "vietnam"]],
+    ["泰國", ["泰國", "泰国", "thailand"]],
+    ["寮國", ["寮國", "老挝", "laos"]],
+    ["緬甸", ["緬甸", "myanmar"]],
+    ["中國", ["中國雲南", "雲南", "云南", "yunnan"]],
+    ["台灣", ["台灣", "臺灣", "taiwan", "阿里山", "alishan"]],
+    ["巴布亞紐幾內亞", ["巴布亞紐幾內亞", "巴布亚新几内亚", "papua new guinea"]],
+    ["牙買加", ["牙買加", "牙买加", "jamaica", "藍山", "blue mountain"]],
+    ["美國夏威夷", ["夏威夷", "hawaii", "可娜", "kona"]],
+    ["多明尼加", ["多明尼加", "dominican"]]
+  ]);
+}
+// 從產區欄找國家；產區沒填再看豆子名稱。同一段字裡最前面出現的那個國家算數
+function simCountry(...texts) {
+  for (const t of texts) {
+    const s = String(t || "").toLowerCase(); if (!s) continue;
+    let best = "", bi = Infinity;
+    for (const [c, al] of simCountries()) for (const a of al) { const i = s.indexOf(a); if (i >= 0 && i < bi) { bi = i; best = c; } }
+    if (best) return best;
+  }
+  return "";
+}
+function simAttrs(b, r) {
+  const ro = v => ["light", "medium", "dark"].includes(v) ? v : "", pr = v => ["washed", "natural", "honey"].includes(v) ? v : "", nm = v => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
+  // 豆子還在：照豆子資料；豆子刪了：照那杯存的時候記下的烘焙度、處理法和豆名
+  return b ? { roast: ro(b.roast), proc: pr(b.process), ctry: simCountry(b.origin, b.name), variety: nm(b.variety), roaster: nm(b.roaster) }
+    : { roast: ro(r && r.roast), proc: pr(r && r.process), ctry: simCountry(r && r.beanName), variety: "", roaster: "" };
+}
+const simCupOk = r => +r.dose > 0 && +r.ratio > 0 && isFinite(+r.temp) && +r.temp >= 70 && +r.temp <= 100;
+function simRule(me) {
+  return `同樣是${nameOf("roast", me.roast)}，而且${[me.proc && "處理法同為" + nameOf("process", me.proc), me.ctry && "產地同為" + me.ctry].filter(Boolean).join("或")}`;
+}
+function simStart(bid) {
+  const b = beanOf(bid); if (!b) return { none: "nobean", msg: "" };
+  const me = simAttrs(b);
+  if (!me.roast) return { none: "roast", me, msg: "這支豆子沒填烘焙度（或選了「不知道」），沒辦法比對同類豆。到豆子裡補上烘焙度，再加處理法或產區就能找。" };
+  if (!me.proc && !me.ctry) return { none: "attr", me, msg: "這支豆子沒填處理法，產區和名稱也看不出產地，沒辦法比對同類豆。到豆子裡補上處理法或產區就能找。" };
+  const simB = new Set(), cand = []; let bad = 0;
+  brews.forEach(r => {
+    if (!r || !r.bean || r.bean === bid) return; // 沒選豆子的杯不知道是什麼豆，不拿來比
+    const a = simAttrs(beanOf(r.bean), r);
+    if (a.roast !== me.roast) return;
+    const mP = !!me.proc && a.proc === me.proc, mC = !!me.ctry && a.ctry === me.ctry;
+    if (!mP && !mC) return;
+    simB.add(r.bean || "~" + r.beanName);
+    if (!(+r.stars >= 4)) return;
+    if (!simCupOk(r)) { bad++; return; }
+    cand.push({ r, a, mP, mC, tier: mP && mC ? 3 : mP ? 2 : 1, bonus: (me.variety && a.variety === me.variety ? 1 : 0) + (me.roaster && a.roaster === me.roaster ? 1 : 0) });
+  });
+  if (!cand.length) {
+    const rule = simRule(me);
+    if (!simB.size) return { none: "nosim", me, msg: `豆子庫裡沒有同類豆（${rule}）的手沖紀錄。` };
+    if (bad) return { none: "fields", me, msg: `同類豆有 ${bad} 杯 4 星以上，但沒記粉量、粉水比或水溫，沒辦法當起點。` };
+    return { none: "nogood", me, msg: `有 ${simB.size} 支同類豆（${rule}）沖過，但沒有 4 星以上的手沖紀錄，不拿來當起點。` };
+  }
+  const sig = r => [r.bean || r.beanName, fmtR(+r.dose), fmtR(r2(+r.ratio)), +r.temp, r.dripper, String(r.grindSet || "")].join("|"), rep = {};
+  cand.forEach(c => { const k = sig(c.r); rep[k] = (rep[k] || 0) + 1; });
+  cand.forEach(c => c.rep = rep[sig(c.r)]);
+  cand.sort((x, y) => y.tier - x.tier || y.bonus - x.bonus || (+y.r.stars) - (+x.r.stars) || y.rep - x.rep || (y.r.dripper === cur.dripper) - (x.r.dripper === cur.dripper) || y.r.at - x.r.at);
+  const pick = cand[0], top = cand.filter(c => c.tier === pick.tier), others = [], seen = new Set([pick.r.bean || pick.r.beanName]);
+  top.slice(1).forEach(c => { const k = c.r.bean || c.r.beanName; if (others.length < 2 && !seen.has(k)) { others.push(c); seen.add(k); } });
+  top.slice(1).forEach(c => { if (others.length < 2 && !others.includes(c)) others.push(c); });
+  const ts = top.map(c => +c.r.temp), rs = top.map(c => r2(+c.r.ratio));
+  return { pick, others, me, all: cand, n: cand.length, beans: new Set(cand.map(c => c.r.bean || c.r.beanName)).size, nTop: top.length,
+    range: top.length > 1 ? { t: [Math.min(...ts), Math.max(...ts)], r: [Math.min(...rs), Math.max(...rs)] } : null };
+}
+function simWhy(r, me) {
+  const a = simAttrs(beanOf(r.bean), r);
+  return ["同" + nameOf("roast", me.roast), me.proc && a.proc === me.proc && "同" + nameOf("process", me.proc), me.ctry && a.ctry === me.ctry && "同產地" + me.ctry,
+    me.variety && a.variety === me.variety && "同品種", me.roaster && a.roaster === me.roaster && "同烘豆商"].filter(Boolean).join("、");
+}
+function simCupText(r) { const ob = beanOf(r.bean), nm = ob ? bShort(ob) : shortName(r.beanName) || "已刪除的豆子"; return `「${nm}」${shortDay(r)}${+r.stars ? " " + "★".repeat(+r.stars) : ""}`; }
+// 這支豆子按過「用同類豆起手配方」而且還沒沖過：回傳當起點的那杯
+function simOn(bid) {
+  const s = prefs.simStart; if (!s || !bid || s.bean !== bid || !beanOf(bid) || brews.some(r => r.bean === bid)) return null;
+  return brews.find(r => r.id === s.rid) || null;
+}
+var simPrev = null;
+function applySim(bid, r) {
+  const b = beanOf(bid); if (!b || !r) return false;
+  if (!simPrev || simPrev.bean !== bid) simPrev = { bean: bid, c: { ...cur } };
+  // 參數照那杯；豆子、烘焙度、處理法、想要的風味照這支新豆子
+  applyBrew({ ...r, bean: bid, roast: b.roast || "", process: b.process || "", flavor: OPTS.flavor.some(o => o[0] === b.flavor) ? b.flavor : "" }, null, "同類豆起手配方：" + simCupText(r) + " 那杯（" + recipeLine(r) + "）");
+  cur.advT = "用了同類豆的起手配方"; renderAdv();
+  return true;
+}
+function simUse(bid, rid) {
+  const r = brews.find(x => x.id === rid); if (!beanOf(bid) || !r) return false;
+  prefs.simStart = { bean: bid, rid, at: Date.now() }; homePick = bid; homeEdit = false;
+  applySim(bid, r); markSrc("同類豆起手配方"); savePrefs();
+  return true;
+}
+function simOff(bid) {
+  delete prefs.simStart;
+  const p = simPrev && simPrev.bean === bid ? simPrev.c : null; simPrev = null;
+  cur = p ? { ...p } : { ...cur, dose: DEFAULTS.dose, ratio: DEFAULTS.ratio, fix: "ratio", tempOv: null, tempLock: false, totalOv: null, timeAdj: 0, grindStep: 0, custom: null };
+  selectBean(bid); markSrc("預設配方"); savePrefs();
+}
+function simSrcHTML(s, on) {
+  if (!s || !s.pick) return "";
+  const use = on || s.pick.r, rest = [s.pick, ...s.others].filter(c => c.r.id !== use.id).slice(0, 2);
+  const li = (r, tag) => `<li><b>${tag}</b> ${esc(simCupText(r))}：${esc(recipeLine(r))}<span class="sub">（${esc(simWhy(r, s.me))}）</span></li>`;
+  const rg = s.range ? `<p class="sub">最像的 ${s.nTop} 杯：水溫 ${s.range.t[0] === s.range.t[1] ? s.range.t[0] : s.range.t.join("–")}°C，粉水比 1:${s.range.r[0] === s.range.r[1] ? fmtR(s.range.r[0]) : fmtR(s.range.r[0]) + "–" + fmtR(s.range.r[1])}。</p>` : "";
+  return `<p><b>從哪幾杯來：</b>同類豆是指${esc(simRule(s.me))}。符合的 4 星以上手沖有 ${s.n} 杯（${s.beans} 支豆子）。</p><ul class="simlist">${li(use, on ? "現在用的" : "會用這杯")}${rest.map(c => li(c.r, "也符合")).join("")}</ul>${rg}<p class="sub">這只是第一杯的起點，沖完照這支豆子自己的味道調。</p>`;
+}
+// 首頁「下一杯」卡：這支豆子還沒沖過時用
+function simCard(bid) {
+  if (!bid || !beanOf(bid) || brews.some(r => r.bean === bid)) return null;
+  const on = simOn(bid), s = simStart(bid);
+  if (on) {
+    const Q = paramsAfter(on, null);
+    return { title: "下一杯（同類豆起手配方）", main: esc(`這支豆子還沒有紀錄，先照同類豆${simCupText(on)}那杯沖第一杯。`), P: Q, gearT: gearRoles(on, on.grindSet || ""), ex: "",
+      more: [simSrcHTML(s, on), `<p><button type="button" class="linkish" data-hgo="simoff" style="padding-left:0">改回建議參數</button></p>`] };
+  }
+  if (s.pick) {
+    const r = s.pick.r, Q = paramsAfter(r, null);
+    return { ex: `<p class="nc-ex"><span class="exlab">同類豆</span>${esc(simCupText(r))}那杯：${esc(parTxt(Q.dose, Q.water, Q.temp))}${r.grindSet ? "，刻度 " + esc(r.grindSet) : ""}。<button type="button" class="linkish" data-hgo="sim" data-id="${esc(r.id)}">改用這杯當起點</button></p>`, more: [simSrcHTML(s)] };
+  }
+  if (brews.length && s.msg) return { main: "這支豆子還沒有紀錄，也沒有同類豆的好紀錄，先用建議參數沖第一杯。", more: [`<p><b>為什麼沒有同類豆配方：</b>${esc(s.msg)}</p>`] };
+  return null;
+}
+// 豆子頁：還沒沖過的豆子
+function simBeanHTML(bid) {
+  if (brews.some(r => r.bean === bid)) return "";
+  const s = simStart(bid), on = simOn(bid);
+  if (s.pick || on) { const r = on || s.pick.r; return `<div class="best"><b>同類豆起手配方</b>（${on ? "已設為下一杯" : "符合 " + s.n + " 杯"}）<br>${esc(simCupText(r))}那杯：${esc(recipeLine(r))}</div>`; }
+  return brews.length && s.msg ? `<div class="sub nextl">沒有同類豆起手配方：${esc(s.msg)}</div>` : "";
+}
+function simBeanBtns(bid) {
+  const s = brews.some(r => r.bean === bid) ? null : simStart(bid), on = simOn(bid), r = on || (s && s.pick && s.pick.r);
+  return r ? `<button class="primary" data-sim="${esc(bid)}" data-id="${esc(r.id)}">用同類豆配方沖</button><button data-use="${esc(bid)}">用建議參數沖</button>`
+    : `<button class="primary" data-use="${esc(bid)}">用這支沖</button>`;
+}
+// 準備頁（第 2 步）：選了還沒沖過的豆子時
+function simPrepHTML() {
+  const bid = cur.bean; if (!bid || !beanOf(bid) || brews.some(r => r.bean === bid)) return "";
+  const on = simOn(bid);
+  if (on) return `<div class="card simcard"><p class="sub" style="margin:0">這杯從同類豆起手配方開始：${esc(simCupText(on))}那杯。<button type="button" class="linkish" id="sim-off">改回建議參數</button></p></div>`;
+  const s = simStart(bid); if (!s.pick) return "";
+  const r = s.pick.r;
+  return `<div class="card simcard"><p style="margin:0 0 6px"><b>同類豆起手配方</b>：${esc(simCupText(r))}那杯</p><p class="sub" style="margin:0 0 8px">${esc(recipeLine(r))}（${esc(simWhy(r, s.me))}，符合 ${s.n} 杯）</p><div class="acts" style="margin:0"><button type="button" id="sim-apply" data-id="${esc(r.id)}">套用這杯當起點</button></div></div>`;
+}
+document.getElementById("ai-recipe-box").addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.id === "sim-apply") { if (simUse(cur.bean, t.dataset.id)) toast("已套用同類豆起手配方"); }
+  if (t.id === "sim-off") { simOff(cur.bean); toast("改回建議參數"); }
+});
+function simSavedMsg(bid) {
+  const s = simStart(bid);
+  return s.pick ? "已加到豆子庫。找到同類豆的好紀錄，可以一鍵當第一杯的起點" : brews.length ? "已加到豆子庫。沒有同類豆的好紀錄，第一杯先用建議參數" : "已加到豆子庫";
+}
+
 function renderHero() { renderHomeBean(); renderLastCard(); renderHomeEntries(); }
 function renderTaste() {
   $("#stars").innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" data-s="${n}" class="${n <= stars ? "on" : ""}" aria-label="${n} 顆星" aria-pressed="${n === stars}">★</button>`).join("");
@@ -962,7 +1146,8 @@ function renderBeans() {
       ${b.notes ? `<div class="note">${esc(b.notes)}</div>` : ""}
       ${best ? `<div class="best"><b>${br?.ready ? "最佳配方（" + br.n + " 杯中 " + br.gn + " 杯同參數" + (br.avg ? "，平均 " + br.avg.toFixed(1) + " 星" : "") + "）" : best.stars ? "評分最高的一杯 " + "★".repeat(best.stars) : "最近一杯"}</b><br>${esc(recipeLine(best))}</div>` : ""}
       ${lp && !lp.none ? `<div class="sub nextl">下一杯：${esc(planSum(lp))}</div>` : ""}
-      <div class="acts">${best ? `<button class="primary" data-best="${esc(best.id)}">${br?.ready ? "用最佳配方沖" : best.stars ? "照評分最高的這杯沖" : "用上次配方沖"}</button>` : `<button class="primary" data-use="${esc(b.id)}">用這支沖</button>`}${st.n || shots.some(x => x.bean === b.id) ? `<button data-curve="${esc(b.id)}">風味曲線</button>` : ""}${st.n ? `<button data-hist="${esc(b.id)}">看 ${st.n} 筆紀錄</button>` : ""}<button data-esp="${esc(b.id)}">萃取濃縮</button><button data-edit="${esc(b.id)}">編輯</button><button class="ghost" data-del-bean="${esc(b.id)}">刪除</button></div></div>`;
+      ${st.n ? "" : simBeanHTML(b.id)}
+      <div class="acts">${best ? `<button class="primary" data-best="${esc(best.id)}">${br?.ready ? "用最佳配方沖" : best.stars ? "照評分最高的這杯沖" : "用上次配方沖"}</button>` : simBeanBtns(b.id)}${st.n || shots.some(x => x.bean === b.id) ? `<button data-curve="${esc(b.id)}">風味曲線</button>` : ""}${st.n ? `<button data-hist="${esc(b.id)}">看 ${st.n} 筆紀錄</button>` : ""}<button data-esp="${esc(b.id)}">萃取濃縮</button><button data-edit="${esc(b.id)}">編輯</button><button class="ghost" data-del-bean="${esc(b.id)}">刪除</button></div></div>`;
   }).join("") : `<div class="empty">還沒有豆子。按下方「手動新增」自己填。不建豆子也可以直接沖。</div>`;
 }
 let histBean = "";
@@ -2233,8 +2418,8 @@ function brewLine(r) {
 const sameBean = id => brews.filter(r => id && r.bean === id).sort((a, b) => b.at - a.at).slice(0, 8);
 function renderAiRecipe() {
   const box = $("#ai-recipe-box");
-  // 這版不提供 AI 起始配方：配方由上面的計算決定，建議只依你自己的紀錄
-  box.innerHTML = "";
+  // 這版不提供 AI 起始配方；新豆子還沒沖過時，改放你自己同類豆紀錄的起手配方
+  box.innerHTML = simPrepHTML();
 }
 async function askRecipe() {
   if (!sample) return;
@@ -2374,7 +2559,7 @@ $("#bean-form").addEventListener("submit", async e => {
   b.nameCheck = $("#b-check").checked;
   const lf = $("#b-left").value.trim(); if (lf !== "" && isFinite(+lf) && +lf >= 0) b.left = Math.round(+lf * 10) / 10; else delete b.left;
   try {
-    await putBean(b); $("#bean-dlg").close(); renderAll(); toast(editing ? "已更新" : "已加到豆子庫");
+    await putBean(b); $("#bean-dlg").close(); renderAll(); toast(editing ? "已更新" : simSavedMsg(b.id));
     if (!editing && fromBrew) { homePick = b.id; selectBean(b.id); $("#bean-box").hidden = true; if (stepN === 1) renderHero(); else goStep(2); }
     if (!editing && view() === "espresso") { esp.bean = b.id; esp.adv = ""; esp.grindStep = 0; esp.tempOv = null; eBeanOpen = false; saveEsp(); renderEsp(); }
   } catch { toast("沒存成功，請再按一次"); }
@@ -2600,6 +2785,7 @@ $("#c-yes").addEventListener("click", async () => { $("#confirm-dlg").close(); i
 $("#bean-list").addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.use) { selectBean(t.dataset.use); location.hash = "brew"; goStep(2); }
+  if (t.dataset.sim) { selectBean(t.dataset.sim); if (simUse(t.dataset.sim, t.dataset.id)) { location.hash = "brew"; goStep(2); toast("已套用同類豆起手配方"); } }
   if (t.dataset.esp) { eBeanOpen = false; ePane = "make"; eStage = "set"; location.hash = "espresso"; eUseBean(t.dataset.esp); setEStage("set"); }
   if (t.dataset.best) { const r = brews.find(x => x.id === t.dataset.best); if (r) { applyBrew(r, null); location.hash = "brew"; goStep(2); toast("已套用這支豆子的配方"); } }
   if (t.dataset.hist) { histBean = t.dataset.hist; location.hash = "history"; renderHistory(); }
