@@ -107,6 +107,8 @@ function sensOf(r) {
 const QTAGS = ["太酸", "太苦", "太淡", "太濃", "太澀", "剛好", "說不上來"];
 const QTM = { 太酸: { acid: 4 }, 太苦: { bitter: 4 }, 太淡: { body: 2 }, 太濃: { body: 4 }, 太澀: {}, 剛好: { acid: 3, sweet: 3, body: 3, bitter: 3 }, 說不上來: {} };
 const QSOLO = ["剛好", "說不上來"];
+// 你自己點的分數（不含「喝起來」快速標籤推出來的）：編輯、比較、匯出都用這個，沒評的就是沒評
+const ratedOf = r => { const { s, legacy, tag } = sensOf(r); return { s: Object.fromEntries(Object.entries(s).filter(([k]) => !tag[k])), legacy }; };
 const qtagsOf = r => Array.isArray(r?.qtags) ? r.qtags.filter(t => QTAGS.includes(t)) : [];
 const tasteFromSens = s => Object.fromEntries(TASTE.map(([k]) => [k, s[k] ? N2LV[s[k]] : ""]));
 function sensHTML(sel, attr) {
@@ -314,7 +316,16 @@ function grindAdj(half, c, target) { // half：半格數，負數＝更細
     const k = n * 2, base = target ? kuParse(c.grindSet) : null; // 手沖一次 2 小格（0.2），原本 5 小格
     return kuAdj(fine, k, base);
   }
-  return (fine ? "細" : "粗") + (n >= 2 ? "一格" : "半格");
+  const nx = target ? gsNext(c, half) : null;
+  return (fine ? "細" : "粗") + (n >= 2 ? "一格" : "半格") + (nx ? `：${c.grindSet} → ${nx}` : "");
+}
+// 一般數字刻度（例如 24、24 格）：半格＝0.5、一格＝1，建議和套用用同一個算法
+const gsNum = x => { const m = String(x || "").trim().match(/^(\d+(?:\.\d+)?)(\s*[^\d.\s][^\d]*)?$/); return m ? { v: +m[1], u: m[2] || "" } : null; };
+function gsNext(c, half) { // 照建議改後的刻度；算不出來（沒填刻度、不是數字）就回 null
+  const h = clamp(Math.round(half || 0), -2, 2); if (!c || !h || !c.grindSet) return null;
+  if (isKU(c.grinder)) { const kb = kuParse(c.grindSet); return kb == null ? null : kuFmt(clamp(kb + h * 2, 0, 999)); }
+  const g = gsNum(c.grindSet); if (!g) return null;
+  return String(Math.max(0, Math.round((g.v + h * 0.5) * 10) / 10)) + g.u;
 }
 const ftip = (speed, c) => speed === "slow" ? "，慢速濾紙流得慢，可以比平常" + grindAdj(1, c) : speed === "fast" ? "，快速濾紙流得快，可以比平常" + grindAdj(-1, c) : "";
 function baseTemp(c) {
@@ -606,6 +617,11 @@ function beanStats(id) { const rs = brews.filter(r => r.bean === id), rated = rs
 function toast(m) {
   const t = $("#toast"), f = $("#t-flash"), tim = document.body.classList.contains("timing") || (view() === "brew" && stepN === 3 && timed());
   if (tim && view() === "brew" && f) { t.classList.remove("on"); f.textContent = m; f.classList.add("on"); clearTimeout(toast.f); toast.f = setTimeout(() => f.classList.remove("on"), 4000); return; }
+  const vv = window.visualViewport, up = document.body.classList.contains("typing") && !tim;
+  // 有分頁列：蓋在分頁列上（CSS 預設）；沒有分頁列但有底部按鈕：放在按鈕上面，不蓋住按鈕
+  const vis = el => el && !el.hidden && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
+  const tb = document.querySelector("nav.tabs"), ab = $("#actbar"), abTop = !up && !vis(tb) && vis(ab) ? ab.getBoundingClientRect().top : null;
+  t.style.top = up ? Math.round((vv ? vv.offsetTop : 0) + 12) + "px" : ""; t.style.bottom = up ? "auto" : abTop != null ? Math.ceil(window.innerHeight - abTop + 8) + "px" : "";
   t.classList.toggle("low", tim); t.textContent = m; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 2400);
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -737,8 +753,8 @@ function paramsAfter(r, d) {
   d = d || {};
   const ratio = clamp(r2(r.ratio + (d.ratio || 0)), 5, 30), temp = clamp(Math.round(r.temp + (d.temp || 0)), 80, 99);
   let grind = r.grindSet ? "刻度 " + r.grindSet : "";
-  const kb = isKU(r.grinder) ? kuParse(r.grindSet) : null;
-  if (d.grind) grind = kb != null ? `刻度 ${r.grindSet} → ${kuFmt(clamp(kb + clamp(Math.round(d.grind), -2, 2) * 5, 0, 999))}` : (r.grindSet ? "刻度 " + r.grindSet + "，" : "") + "磨" + (d.grind < 0 ? "細" : "粗") + "一點";
+  const nx = d.grind ? gsNext(r, d.grind) : null;
+  if (d.grind) grind = nx ? `刻度 ${r.grindSet} → ${nx}` : (r.grindSet ? "刻度 " + r.grindSet + "，" : "") + "磨" + grindAdj(clamp(Math.round(d.grind), -2, 2), r);
   return { dose: r.dose, water: Math.round(r.dose * ratio), ratio, temp, grind, dripper: dripName(r.dripper, r.dripperName) + (r.valve === "closed" ? "（浸泡）" : "") };
 }
 function nextCup(bid = homeBid()) {
@@ -787,7 +803,7 @@ function homeBid() {
 // 首頁建議只放一件事：第一項的白話短句
 function oneText(p, r) {
   const f = p && p.first; if (!f) return "";
-  if (f.k === "grind") { const P = paramsAfter(r, p.d1), dir = (f.d && f.d.grind) || 0; return "磨" + (dir < 0 ? "細" : "粗") + "一點" + (/→/.test(P.grind) ? "：" + P.grind : r.grindSet ? "（上一杯刻度 " + r.grindSet + "）" : ""); }
+  if (f.k === "grind") { const dir = (f.d && f.d.grind) || 0, t = grindAdj(clamp(Math.round(dir), -2, 2), r, true); return "磨" + t + (/→/.test(t) ? "" : r.grindSet ? "（上一杯刻度 " + r.grindSet + "）" : ""); }
   return f.text.split("（")[0];
 }
 // 下一杯建議的編號清單：1 先改、2 可一起改、先不要改。首頁和存完的結果頁共用，用詞一致
@@ -871,7 +887,7 @@ function parDiff(a, b) {
 }
 function cmpSay(a, b, who = "這杯", prev = "上一杯") {
   if (a.at > b.at) [a, b] = [b, a];
-  const sa = sensOf(a).s, sb = sensOf(b).s, pri = ["sweet", "acid", "bitter", "body", "clean", "bal", "aroma", "after"];
+  const sa = ratedOf(a).s, sb = ratedOf(b).s, pri = ["sweet", "acid", "bitter", "body", "clean", "bal", "aroma", "after"];
   const ks = pri.filter(k => sa[k] && sb[k] && sa[k] !== sb[k]).sort((x, y) => Math.abs(sb[y] - sa[y]) - Math.abs(sb[x] - sa[x]) || pri.indexOf(x) - pri.indexOf(y));
   const taste = ks.slice(0, 2).map(k => UPW[k][sb[k] > sa[k] ? 0 : 1]);
   const st = a.stars && b.stars && a.stars !== b.stars ? (b.stars > a.stars ? `多 ${b.stars - a.stars} 顆星` : `少 ${a.stars - b.stars} 顆星`) : "";
@@ -1297,18 +1313,19 @@ function brewAct(t) {
 // ---------- 編輯一杯：細評、風味、水流、分段、總時間 ----------
 let ed = null;
 function openEdit(r) {
-  const m = migLog(r.log), s = sensOf(r);
+  const m = migLog(r.log), s = ratedOf(r);
   ed = { id: r.id, wfNote: r.wfNote || "", legacy: m.legacy, hid: m.hid, log: m.log.map(x => ({ ...x })), sens: s.legacy ? {} : { ...s.s }, sensLegacy: s.legacy ? { ...s.s } : null, flv: flvOf(r), wf: wfOf(r), again: r.again || "", stars: r.stars || 0, note: r.note || "", secs: r.secs ? mmss(r.secs) : "" };
   renderEdit(); $("#ed-dlg").showModal();
 }
 function renderEdit() {
   const r = brews.find(x => x.id === ed.id); if (!r) return;
   const tgt = n => (r.custom || [])[n - 1]?.cum || recipe({ ...DEFAULTS, dose: r.dose, ratio: r.ratio, dripper: r.dripper }).steps.filter(x => !x.end && x.pour > 0)[n - 1]?.cum;
+  const keep = {}; ["ed-dims", "ed-wf"].forEach(id => { const d = document.getElementById(id); if (d && $("#ed-dlg").open) keep[id] = d.open; });
   $("#ed-body").innerHTML = `<div class="label">整體評分</div><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-s="${n}" class="${n <= ed.stars ? "on" : ""}" aria-label="${n} 顆星" aria-pressed="${n === ed.stars}">★</button>`).join("")}</div>
-    <div class="label">八個維度</div>${ed.sensLegacy ? `<p class="hint legacy">這杯是舊版三段（太弱／剛好／太強）記的，先換算成 ${esc(DIMS.filter(([k]) => ed.sensLegacy[k]).map(([k, n]) => n + " " + ed.sensLegacy[k]).join("、"))}。點任何一格就改成新的 5 級；不點就保留舊的。</p>` : ""}${sensHTML(ed.sens, "data-sv")}
+    <details id="ed-dims"${(keep["ed-dims"] ?? (Object.keys(ed.sens).length > 0 || !!ed.sensLegacy)) ? " open" : ""}><summary>八個維度${Object.keys(ed.sens).length ? "（已評 " + Object.keys(ed.sens).length + " 項）" : ed.sensLegacy ? "" : "（沒評，點開來評）"}</summary>${ed.sensLegacy ? `<p class="hint legacy">這杯是舊版三段（太弱／剛好／太強）記的，先換算成 ${esc(DIMS.filter(([k]) => ed.sensLegacy[k]).map(([k, n]) => n + " " + ed.sensLegacy[k]).join("、"))}。點任何一格就改成新的 5 級；不點就保留舊的。</p>` : ""}${sensHTML(ed.sens, "data-sv")}</details>
     <div class="label">喝到的風味</div><div class="chips">${flvHTML(ed.flv, "data-flv")}</div>${flvMoreHTML(ed.flv, "data-flv")}
-    <div class="label">水流和粉床</div>${wfHTML(ed.wf, "data-wf", WF.map(x => x[0]))}
-    <input type="text" id="ed-wfnote" maxlength="120" value="${esc(ed.wfNote || "")}" placeholder="水流自我評語（選填）" aria-label="水流自我評語">
+    <details id="ed-wf"${(keep["ed-wf"] ?? (Object.keys(ed.wf).length > 0 || !!ed.wfNote)) ? " open" : ""}><summary>水流和粉床${Object.keys(ed.wf).length ? "（已記 " + Object.keys(ed.wf).length + " 項）" : "（沒記）"}</summary>${wfHTML(ed.wf, "data-wf", WF.map(x => x[0]))}
+    <input type="text" id="ed-wfnote" maxlength="120" value="${esc(ed.wfNote || "")}" placeholder="水流自我評語（選填）" aria-label="水流自我評語"></details>
     <div class="label">還會想再沖這杯嗎？</div><div class="chips">${AGAIN.map(([v, n]) => `<button type="button" class="chip" data-ag="${v}" aria-pressed="${ed.again === v}">${n}</button>`).join("")}</div>
     <div class="label">備註</div><textarea rows="2" id="ed-note">${esc(ed.note)}</textarea>
     <div class="label">注水段落</div>${segEdHTML(ed.log, "ed", tgt, ed.legacy && ed.hid ? "舊紀錄：0:00 的「注水 1」是開始，已經不算一段。存檔後會用新的段落格式，原始資料另外保留。" : "")}
@@ -1575,7 +1592,7 @@ function fitBottom() {
   }
   document.body.style.paddingBottom = hgt > 0 ? Math.ceil(hgt + 40) + "px" : "";
   const ab = $("#actbar"), abr = ab && !ab.hidden ? ab.getBoundingClientRect() : null;
-  document.documentElement?.style?.setProperty?.("--abh", abr && abr.height ? Math.ceil(window.innerHeight - abr.top) + "px" : "24px");
+  document.documentElement?.style?.setProperty?.("--abh", hgt > 0 ? Math.ceil(hgt) + "px" : abr && abr.height ? Math.ceil(window.innerHeight - abr.top) + "px" : "24px");
 }
 window.addEventListener("resize", () => fitBottom());
 window.visualViewport?.addEventListener("resize", () => fitBottom());
@@ -1993,7 +2010,7 @@ function renderAft() {
     <div class="aftrow"><label>總共花了多久（秤上的計時）<input type="text" inputmode="decimal" id="aft-total" value="${esc(aft.total)}" placeholder="例如 2:30"></label>
       <div><div class="sub">注水段數</div><div class="pmn"><button type="button" data-aftn="-1" aria-label="少一段">−</button><b class="num" id="aft-n">${aft.n}</b><button type="button" data-aftn="1" aria-label="多一段">＋</button></div></div></div>
     <div id="aft-segs">${[...Array(aft.n)].map((_, i) => `<div class="aseg" data-aseg="${i}"><b>${esc(segName(i + 1, i === 0 && bloom ? "bloom" : "pour"))}</b>
-      <label>注完第 ${i + 1} 段時，秤顯示幾 g？<input type="number" inputmode="numeric" data-acum="${i}" value="${esc(aft.cum[i] ?? "")}" placeholder="${esc(P[i]?.cum ? "目標 " + P[i].cum : "沒看可空白")}"></label><span class="sub aftd" data-ad="${i}"></span>
+      <label>注完第 ${i + 1} 段時，秤顯示幾 g？${P[i]?.cum ? `（目標 ${esc(P[i].cum)} g）` : ""}<input type="number" inputmode="numeric" data-acum="${i}" value="${esc(aft.cum[i] ?? "")}" placeholder="沒看可空白"></label><span class="sub aftd" data-ad="${i}"></span>
       <label>這段倒完是幾分幾秒？（選填）<input type="text" inputmode="decimal" data-at="${i}" value="${esc(aft.t[i] ?? "")}" placeholder="${esc(ls[i]?.end != null ? "上次 " + mmss(ls[i].end) : "例如 0:45")}"></label></div>`).join("")}</div>
     <p class="hint" id="aft-live"></p><p class="hint">沒看到的可以空白，會存成「沒記」，不會變成 0 g。每段時間不填也可以。</p></div>`;
   aftLive();
@@ -2071,8 +2088,8 @@ function applyBrew(r, d, text) {
   if (tot) cur.timeAdj = tot - recipe({ ...cur, totalOv: null, timeAdj: 0 }).total;
   cur.grindStep = clamp((r.grindStep || 0) + (d.grind || 0), -2, 2);
   // K-Ultra 有明確刻度時，直接把刻度改成建議的新刻度，記錄時也會自動帶入
-  const kb = isKU(cur.grinder) ? kuParse(cur.grindSet) : null;
-  if (kb != null && d.grind) { cur.grindSet = kuFmt(clamp(kb + clamp(Math.round(d.grind), -2, 2) * 2, 0, 999)); cur.grindStep = clamp(cur.grindStep - clamp(Math.round(d.grind), -2, 2), -2, 2); }
+  const nx = d.grind ? gsNext(cur, d.grind) : null;
+  if (nx) { cur.grindSet = nx; cur.grindStep = clamp(cur.grindStep - clamp(Math.round(d.grind), -2, 2), -2, 2); }
   cur.adv = text || ""; cur.advT = "";
   aiRecipe = null;
   renderChips(); renderRecipe(); renderPicks(); renderBeanLine(); rememberLast();
@@ -2146,11 +2163,11 @@ function renderEDock() {
 function segHint(n) {
   const P = pourPlan(), tg = P[n - 1]?.cum, prev = brews.filter(r => !cur.bean || r.bean === cur.bean).sort((a, b) => b.at - a.at)[0];
   const ps = prev ? segsOf(logOf(prev)).segs[n - 1] : null;
-  return [tg ? "目標 " + tg : "", ps?.cum ? "上次 " + ps.cum : ""].filter(Boolean).join(" · ");
+  return [tg ? "目標 " + tg + " g" : "", ps?.cum ? "上次 " + ps.cum + " g" : ""].filter(Boolean).join(" · ");
 }
 function renderLog() {
   $("#loglist").innerHTML = blog.map((x, i) => x.k === "seg"
-    ? `<li class="qseg${segBad(blog, x) ? " bad" : ""}"><span>${logName(x)}</span><label class="qcum"><span>秤上</span><input type="number" inputmode="numeric" data-qcum="${i}" value="${x.cum ?? ""}" placeholder="${esc(segHint(x.n))}" aria-label="${esc(segName(x.n, x.type))}倒完時秤上的數字"><span>g</span></label><b class="num">${mmss(x.t)}</b></li>`
+    ? `<li class="qseg${segBad(blog, x) ? " bad" : ""}"><span>${logName(x)}${segHint(x.n) ? `<small class="qt">${esc(segHint(x.n))}</small>` : ""}</span><label class="qcum"><span>秤上</span><input type="number" inputmode="numeric" data-qcum="${i}" value="${x.cum ?? ""}" placeholder="" aria-label="${esc(segName(x.n, x.type))}倒完時秤上的數字"><span>g</span></label><b class="num">${mmss(x.t)}</b></li>`
     : `<li><span>${logName(x)}${scaleTxt(x) ? " · " + scaleTxt(x) : ""}</span><b class="num">${mmss(x.t)}</b></li>`).join("");
   paintBar(elapsed());
 }
@@ -2225,7 +2242,7 @@ function segEdHTML(log, ctx, tgt, legacyNote) {
       <div class="seg mini" role="group" aria-label="第 ${s.n} 段類型" style="--n:2">${["bloom", "pour"].map(t => `<button type="button" ${A}-type="${i}" data-v="${t}" aria-pressed="${s.type === t}">${SEGT[t]}</button>`).join("")}</div>
       <button type="button" class="ghost sm" ${A}-del="${i}" aria-label="刪除第 ${s.n} 段">刪除</button></div>
       <div class="segf"><label><span>結束時間</span><input type="text" inputmode="decimal" ${A}-t="${i}" value="${s.end == null ? "" : mmss(s.end)}" placeholder="選填"></label>
-      <label><span>注完這段時，秤顯示幾 g？</span><input type="number" inputmode="numeric" ${A}-cum="${i}" value="${s.cum ?? ""}" placeholder="${esc(tgt(s.n) ? "目標 " + tgt(s.n) : "未記錄")}"></label>
+      <label><span>注完這段時，秤顯示幾 g？${tgt(s.n) ? `（目標 ${esc(tgt(s.n))} g）` : ""}</span><input type="number" inputmode="numeric" ${A}-cum="${i}" value="${s.cum ?? ""}" placeholder="未記錄"></label>
       <span class="inc">${s.cum == null ? "未記錄" : s.bad ? "要比上一段多" : "本段 " + s.inc + " g"}</span></div></div>`; }).join("");
   const others = log.map((x, i) => [x, i]).filter(([x]) => x.k !== "seg" && x.k !== "done").map(([x, i]) => `<div class="lrow"><input type="text" inputmode="decimal" ${A}-t="${i}" value="${mmss(x.t)}" aria-label="時間"><span class="lname">${esc(logName(x))}</span><button type="button" class="ghost sm" ${A}-del="${i}">刪除</button></div>` +
     (x.k === "mark" ? `<input type="text" class="mnote" ${A}-note="${i}" value="${esc(x.note || "")}" maxlength="80" placeholder="例如：水位降到粉床" aria-label="時間標記 ${x.n || ""} 的說明">` : "")).join("");
@@ -2600,6 +2617,29 @@ ${info}
 }
 const F = { name: "#b-name", roaster: "#b-roaster", origin: "#b-origin", farm: "#b-farm", variety: "#b-variety", altitude: "#b-alt", roastDate: "#b-date", notes: "#b-notes" };
 let bScan = false;
+// 同一支豆子：名稱、烘豆商、處理法都一樣（不分大小寫、空白）
+const bKey = s => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+const dupBean = b => beans.find(x => x.id !== b.id && bKey(x.name) === bKey(b.name) && bKey(x.roaster) === bKey(b.roaster) && (x.process || "") === (b.process || "")) || null;
+function showDup(x) {
+  const el = $("#b-dup"), bits = [x.roaster, nameOf("process", x.process)].filter(Boolean).join(" · ");
+  el.innerHTML = `<div class="t">已經有這支豆子，不會再新增一支</div><p id="b-dup-t"></p><div class="acts"><button type="button" class="primary" data-dup="use">改用這支當下一杯</button><button type="button" data-dup="edit">打開原本那支改</button></div><p class="hint">如果是新買的一包，按「打開原本那支改」，更新烘焙日期和剩下幾克。</p>`;
+  $("#b-dup-t").textContent = `名稱、烘豆商、處理法都一樣：${x.name}${bits ? "（" + bits + "）" : ""}`;
+  el.dataset.id = x.id; el.hidden = false; el.scrollIntoView({ block: "nearest" });
+}
+$("#b-dup").addEventListener("click", e => {
+  const t = e.target.closest("[data-dup]"); if (!t) return; const x = beanOf($("#b-dup").dataset.id); if (!x) return;
+  if (t.dataset.dup === "edit") return openBean(x);
+  $("#bean-dlg").close(); pickNewBean(x.id); toast("改用 " + bShort(x));
+});
+["#b-name", "#b-roaster"].forEach(s => $(s).addEventListener("input", () => { $("#b-dup").hidden = true; }));
+// 新增（或改用）的豆子：直接選為下一杯。正在計時或記錄的那杯不動，等那杯存完再用
+function pickNewBean(id) {
+  homePick = id; homeEdit = false; $("#bean-box").hidden = true;
+  if (stepN >= 3) { renderPicks(); return; }
+  selectBean(id);
+  if (view() === "brew" && fromBrew && stepN !== 1) goStep(2); else renderHero();
+  renderPicks();
+}
 function openBean(b) {
   editing = b || null; fromBrew = view() === "brew"; bScan = false;
   $("#bean-dlg-t").textContent = b ? "編輯豆子" : "新增豆子";
@@ -2609,7 +2649,7 @@ function openBean(b) {
   $("#b-more").open = !!(b && (b.short || b.farm || b.variety || b.altitude || b.notes || b.ref || bTbd(b)));
   $("#b-paste").value = ""; qbLast = {}; clearTimeout(qbT); $("#qb-st").textContent = ""; $("#qb-box").hidden = !!b;
   bRoast = b?.roast || ""; bProcess = b?.process || ""; bFlavor = b?.flavor || ""; bRef = b?.ref || null; looking = false; renderBeanChips(); renderBRef(); qbChips();
-  $("#scan-s").hidden = true; $("#b-save").disabled = false;
+  $("#scan-s").hidden = true; $("#b-save").disabled = false; $("#b-dup").hidden = true;
   if (!$("#bean-dlg").open) $("#bean-dlg").showModal();
 }
 $("#b-cancel").addEventListener("click", () => { clearTimeout(qbT); qbT = 0; $("#bean-dlg").close(); });
@@ -2621,13 +2661,14 @@ $("#bean-form").addEventListener("submit", async e => {
   if (!$("#b-name").value.trim()) { if (editing) { $("#b-name").focus(); return; } $("#b-name").value = qbAutoName(); }
   const b = { src: "manual", shopId: "", batchCode: "", ...(editing || {}), id: editing?.id || uid(), roast: bRoast, process: bProcess, flavor: bFlavor || "", ref: bRef && !bRef.none ? bRef : null, updated: Date.now() };
   Object.entries(F).forEach(([k, s]) => b[k] = $(s).value.trim().slice(0, k === "notes" ? 500 : 80));
+  if (!editing) { const dup = dupBean(b); if (dup) { showDup(dup); return; } }
   if (!editing && bScan) b.src = "scan";
   const sh = $("#b-short").value.trim().slice(0, 20); if (sh) b.short = sh; else delete b.short;
   b.nameCheck = $("#b-check").checked;
   const lf = $("#b-left").value.trim(); if (lf !== "" && isFinite(+lf) && +lf >= 0) b.left = Math.round(+lf * 10) / 10; else delete b.left;
   try {
     await putBean(b); $("#bean-dlg").close(); renderAll(); toast(editing ? "已更新" : simSavedMsg(b.id));
-    if (!editing && fromBrew) { homePick = b.id; selectBean(b.id); $("#bean-box").hidden = true; if (stepN === 1) renderHero(); else goStep(2); }
+    if (!editing) pickNewBean(b.id);
     if (!editing && view() === "espresso") { esp.bean = b.id; esp.adv = ""; esp.grindStep = 0; esp.tempOv = null; eBeanOpen = false; saveEsp(); renderEsp(); }
   } catch { toast("沒存成功，請再按一次"); }
 });
@@ -3120,7 +3161,7 @@ function exportCSV() {
     "烘豆商", "烘焙日期", "風味描述", "產區",
     "飲品", "奶的種類", "奶量 ml", "打發後溫度 °C", "打發時間 秒", "奶泡質地", "口感", "奶的品牌", "起始奶溫 °C", "鋼杯容量 ml", "打發手法", "奶泡備註", "拉花圖案", "拉花完成度", "拉花問題", "拉花備註", "拉花照片",
     "注水段落", ...DIMS.map(([, n]) => n + "（1–5）"), "分數版本", ...WF.map(([, n]) => n), "再沖意願", "先改", "可一起改", "先不要改", "信心", "補登", "手動覆寫總時間", "準備頁水量 g", "原始舊紀錄"];
-  const ext = (x, brew) => { const { s, legacy } = sensOf(x), w = wfOf(x), p = brew ? planOf(x) : null; return [segLines(logOf(x)).join("；"), ...DIMS.map(([k]) => s[k] || ""), Object.keys(s).length ? (legacy ? "legacy" : "v" + (x.sv || 2)) : "", ...WF.map(([k]) => wfStr(w[k])), (AGAIN.find(a => a[0] === x.again) || [, ""])[1], p?.first?.text || "", (p?.also || []).map(y => y.text).join("；"), (p?.dont || []).join("；"), p && !p.none ? p.conf : "", x.manual ? "是" : "", x.secsOv ? "是" : "", x.waterPlan || "", x.logRaw ? JSON.stringify(x.logRaw) : ""]; };
+  const ext = (x, brew) => { const { s, legacy } = ratedOf(x), w = wfOf(x), p = brew ? planOf(x) : null; return [segLines(logOf(x)).join("；"), ...DIMS.map(([k]) => s[k] || ""), Object.keys(s).length ? (legacy ? "legacy" : "v" + (x.sv || 2)) : "", ...WF.map(([k]) => wfStr(w[k])), (AGAIN.find(a => a[0] === x.again) || [, ""])[1], p?.first?.text || "", (p?.also || []).map(y => y.text).join("；"), (p?.dont || []).join("；"), p && !p.none ? p.conf : "", x.manual ? "是" : "", x.secsOv ? "是" : "", x.waterPlan || "", x.logRaw ? JSON.stringify(x.logRaw) : ""]; };
   const pad = (a, n) => a.concat(Array(Math.max(0, n - a.length)).fill(""));
   const mc = x => { const M = x.milk || {}, A = x.art || {}; return [nm(DRINKS, x.drink), nm(MTYPES, M.type), M.ml || "", M.temp || "", M.secs || "", nm(MTEX, M.texture), nm(MFEEL, M.feel), M.brand || "", M.startTemp || "", M.pitcher || "", M.tech || "", M.note || "", nm(APATS, A.pattern), A.score || "", (A.issues || []).join("、"), A.note || "", A.photo ? "有" : ""]; };
   const tl = (log, f) => (log || []).map(x => f(x.t) + " " + logName(x) + (scaleTxt(x) ? " " + scaleTxt(x) : "") + (x.note ? "（" + x.note + "）" : "")).join("；");
@@ -3247,7 +3288,7 @@ function pickCmp(kind, id) {
 }
 function cmpRows(kind) {
   const tv = k => x => LVN[x.taste?.[k]] || "沒記";
-  const sv = k => x => { const { s, legacy } = sensOf(x); return s[k] ? s[k] + " " + dimWord(k, s[k]) + (legacy ? "（舊版）" : "") : "沒記"; };
+  const sv = k => x => { const { s, legacy } = ratedOf(x); return s[k] ? s[k] + " " + dimWord(k, s[k]) + (legacy ? "（舊版）" : "") : "沒記"; };
   if (kind === "brew") return [
     ["烘焙後", x => { const d = restOf(x); return d != null && d >= 0 ? "第 " + d + " 天" : "–"; }, 1],
     ["濾杯", x => dripName(x.dripper, x.dripperName) + (x.valve === "closed" ? "（浸泡）" : x.valve === "open" ? "（滴濾）" : "")],
@@ -3908,13 +3949,15 @@ async function putShot(s, remove) {
 }
 
 // ---------- 分頁 ----------
+let prevView = "";
 function route() {
   const v = view();
   document.querySelectorAll(".view").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
   const top = { espresso: "brew", gear: "beans" }[v] || v;
   document.querySelectorAll("nav.tabs a").forEach(a => { if (a.dataset.v === top) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   document.querySelectorAll(".pseg a").forEach(a => { if (a.dataset.pv === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  if (v === "espresso") renderEsp();
+  if (v === "espresso") { const hb = ready ? homeBid() : ""; if (prevView !== "espresso" && hb && hb !== esp.bean && eStage === "set" && !eRun.on && !eRun.acc) { eBeanOpen = false; eUseBean(hb); } renderEsp(); }
+  prevView = v;
   renderAct(); focusMode();
   window.scrollTo(0, 0);
 }

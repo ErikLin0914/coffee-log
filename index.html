@@ -350,7 +350,7 @@ dialog::backdrop{background:#0008;backdrop-filter:blur(2px)}
 .sheet-btns button.primary{flex:2 1 0}
 .scanstate{border-radius:14px;padding:10px 12px;background:var(--ai-soft);color:var(--ai);font-size:15px;margin-bottom:6px}
 .scanstate[hidden]{display:none}
-.toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--pri);color:var(--pri-ink);padding:10px 18px;border-radius:999px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center;box-shadow:var(--shadow)}
+.toast{position:fixed;left:50%;top:auto;bottom:calc(env(safe-area-inset-bottom) + 10px);width:max-content;transform:translateX(-50%);background:var(--pri);color:var(--pri-ink);padding:10px 18px;border-radius:999px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center;box-shadow:var(--shadow)}
 .toast.on{opacity:1}
 .toast.low{top:auto;bottom:calc(var(--abh,96px) + 10px)}
 .tflash{margin:6px 0 0;min-height:1.6em;font-size:15px;line-height:1.6;text-align:center;color:var(--ink);font-weight:500;opacity:0;transition:opacity .2s}
@@ -521,6 +521,10 @@ p.grind.tapv::after,.dl.tapv>div::after,.tags.tapv:not(:empty)::after,.note.tapv
 .beanacts{display:flex;gap:8px;flex-wrap:wrap}.beanacts button{flex:1 1 0;min-height:44px}
 .aftd{display:block;min-height:1.2em;margin:-2px 0 6px}.aftd.bad{color:#b4532a;font-weight:600}
 .wrow>span small{font-weight:400;margin-left:6px}
+.qseg .qt{display:block;font-size:13px;font-weight:400;color:var(--mute);margin-top:2px}
+.hmode{margin:10px 0 0}.hmode a{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;border:1px dashed var(--line);color:var(--ink);text-decoration:none;font-size:15px}
+#b-dup{margin:8px 12px 0}#b-dup .acts button{flex:1 1 140px}
+.exnote{margin-top:6px}.exnote.warn{color:#b4532a;font-weight:600}
 </style>
 </head>
 <body>
@@ -547,11 +551,10 @@ p.grind.tapv::after,.dl.tapv>div::after,.tags.tapv:not(:empty)::after,.note.tapv
       </div>
       <div id="last-card"></div>
       <div class="qmain"><button type="button" class="primary" id="quick">開始沖這一杯</button><button type="button" class="second" id="q-after">已經沖完，補紀錄</button></div>
-      <details class="hmore" id="home-more"><summary>紀錄、最佳配方、比較、濃縮</summary>
+      <p class="hmode"><a href="#espresso" data-pv="espresso" id="go-esp">改做濃縮・拉花（用同一支豆子）</a></p>
+      <details class="hmore" id="home-more"><summary>紀錄、最佳配方、比較</summary>
         <div id="home-entries"></div>
         <div id="home-auto" hidden></div>
-        <div class="label hm-mode">想沖濃縮或打奶泡</div>
-        <nav class="eseg pseg mode" aria-label="沖法"><a href="#brew" data-pv="brew">手沖</a><a href="#espresso" data-pv="espresso">濃縮・拉花</a></nav>
       </details>
     </div>
 
@@ -747,26 +750,9 @@ p.grind.tapv::after,.dl.tapv>div::after,.tags.tapv:not(:empty)::after,.note.tapv
         </div>
         <p class="ey" id="e-real"></p>
         <div id="e-marks"></div>
-        <div id="e-taste" style="margin-top:6px"></div>
-        <div class="label">喝到的風味（選 1–3 個大類，選填）</div><div class="chips" id="e-flv"></div>
-        <details id="e-flv-d"><summary>風味細項（選填）</summary><div id="e-flv-more"></div></details>
         <div class="label" id="e-stars-l">整體評分</div>
         <div class="stars" id="e-stars"></div>
-        <div class="label">備註（選填）</div>
-        <textarea id="e-note" rows="2" placeholder="例如：油脂厚、尾韻像黑巧克力"></textarea>
-        <details id="e-rec-more">
-          <summary>更多參數（選填）</summary>
-          <div class="two">
-            <div><div class="label">第一滴（秒）</div><input type="number" inputmode="decimal" step="any" id="e-first"></div>
-            <div><div class="label">實際水溫 °C</div><input type="number" inputmode="decimal" step="any" id="e-treal"></div>
-          </div>
-          <div class="two">
-            <div><div class="label">TDS %（選填）</div><input type="number" inputmode="decimal" step="any" id="e-tds"></div>
-            <div><div class="label">實際壓力 bar</div><input type="number" inputmode="decimal" step="any" id="e-bar-real"></div>
-          </div>
-          <div class="label">布粉、整粉</div><div class="chips" id="e-prep"></div>
-        </details>
-        <div id="m-open-box"><button type="button" id="m-open">＋ 加入奶泡紀錄</button></div>
+        <div id="m-open-box"><button type="button" id="m-open">＋ 記奶泡・拉花</button></div>
         <section id="m-box" hidden aria-labelledby="m-h">
           <h3 id="m-h">打奶泡</h3>
           <p class="hint">全部選填，不填也能直接儲存。<span id="m-from"></span></p>
@@ -798,6 +784,25 @@ p.grind.tapv::after,.dl.tapv>div::after,.tags.tapv:not(:empty)::after,.note.tapv
           <p class="hint" id="a-photo-hint"></p>
           <button type="button" class="ghost" id="m-close">不記奶泡，收起來</button>
         </section>
+        <details id="e-more-t"><summary>想記細一點（味道、風味、備註）</summary>
+        <div id="e-taste" style="margin-top:6px"></div>
+        <div class="label">喝到的風味（選 1–3 個大類，選填）</div><div class="chips" id="e-flv"></div>
+        <details id="e-flv-d"><summary>風味細項（選填）</summary><div id="e-flv-more"></div></details>
+        <div class="label">備註（選填）</div>
+        <textarea id="e-note" rows="2" placeholder="例如：油脂厚、尾韻像黑巧克力"></textarea>
+        </details>
+        <details id="e-rec-more">
+          <summary>更多參數（選填）</summary>
+          <div class="two">
+            <div><div class="label">第一滴（秒）</div><input type="number" inputmode="decimal" step="any" id="e-first"></div>
+            <div><div class="label">實際水溫 °C</div><input type="number" inputmode="decimal" step="any" id="e-treal"></div>
+          </div>
+          <div class="two">
+            <div><div class="label">TDS %（選填）</div><input type="number" inputmode="decimal" step="any" id="e-tds"></div>
+            <div><div class="label">實際壓力 bar</div><input type="number" inputmode="decimal" step="any" id="e-bar-real"></div>
+          </div>
+          <div class="label">布粉、整粉</div><div class="chips" id="e-prep"></div>
+        </details>
         <div id="e-after"></div>
       </div>
     </div>
@@ -859,7 +864,7 @@ p.grind.tapv::after,.dl.tapv>div::after,.tags.tapv:not(:empty)::after,.note.tapv
       <p class="hint">匯入會跟這支手機上已有的紀錄合併：同一筆紀錄用檔案裡的版本，其他都保留。匯入前會先告訴你檔案裡有幾筆。</p>
       <p class="sub" id="im-result" role="status"></p>
       <div class="acts"><button type="button" class="ghost danger" id="del-all">刪除全部資料</button></div>
-      <p class="hint">離線版 2026-12-18f</p>
+      <p class="hint">離線版 2026-12-18g</p>
     </div>
   </section>
 
@@ -953,6 +958,7 @@ p.grind.tapv::after,.dl.tapv>div::after,.tags.tapv:not(:empty)::after,.note.tapv
       </details>
       <div style="height:16px"></div>
     </div>
+    <div class="banner" id="b-dup" hidden role="alert"></div>
     <div class="sheet-btns"><button type="button" class="ghost" id="b-cancel">取消</button><button type="submit" class="primary" id="b-save">儲存</button></div>
   </form>
 </dialog>

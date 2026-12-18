@@ -1,5 +1,5 @@
 // 咖啡沖煮紀錄 離線殼：把這頁的檔案存在手機上，沒網路也能開。只處理同一個網址的檔案，不碰你的紀錄。
-const V = "coffee-shell-2026-12-18f";
+const V = "coffee-shell-2026-12-18g";
 const FILES = ["./", "./index.html", "./app.js", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
